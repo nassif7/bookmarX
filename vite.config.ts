@@ -11,6 +11,9 @@ export default defineConfig({
       manifest: 'manifest.json',
     }),
   ],
+  resolve: {
+    alias: { '@': path.resolve(__dirname, 'src/sidepanel') },
+  },
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,

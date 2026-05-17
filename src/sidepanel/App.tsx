@@ -2,19 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
 import { sendMessage } from './lib/chrome';
 import { darkenHex, hexToRgba } from './lib/utils';
-import TopBar from './components/TopBar';
-import SearchRow from './components/SearchRow';
-import PillsRow from './components/PillsRow';
-import FiltersRow from './components/FiltersRow';
-import BookmarkList from './components/BookmarkList';
-import EmptyState from './components/EmptyState';
 import SyncOverlay from './components/SyncOverlay';
-import Footer from './components/Footer';
 import SettingsPanel from './components/SettingsPanel';
 import CollectionsPanel from './components/CollectionsPanel';
 import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
 import ToastContainer from './components/ToastContainer';
+import ResponsiveShell from './components/ResponsiveShell';
 
 const SUGGESTED_CATEGORIES = [
   { name: 'Tech',     color: '#6366f1', keywords: ['javascript','typescript','python','react','nodejs','github','coding','programming','developer','software'] },
@@ -102,7 +96,6 @@ export default function App() {
       } else {
         const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
         if (typeof onboardingSyncTabId === 'number') {
-          // Sync was kicked off by background on install — attach to it
           try {
             await chrome.tabs.get(onboardingSyncTabId);
             syncTabIdRef.current = onboardingSyncTabId;
@@ -113,7 +106,6 @@ export default function App() {
               setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
             }, 1000);
           } catch {
-            // Tab is gone — sync finished before panel opened; load whatever was captured
             await chrome.storage.local.remove('onboardingSyncTabId');
             await chrome.storage.local.set({ onboardingComplete: true });
             await loadData();
@@ -121,7 +113,6 @@ export default function App() {
             onboardingDoneRef.current = true;
           }
         } else {
-          // Race condition or storage cleared — start sync ourselves
           const { categories } = await chrome.storage.local.get('categories');
           if (!(categories as Category[] ?? []).length) {
             for (const cat of SUGGESTED_CATEGORIES) {
@@ -146,7 +137,7 @@ export default function App() {
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Onboarding sync complete — fired by background once the install crawl finishes
+  // Onboarding sync complete
   useEffect(() => {
     const handler = (msg: { action: string }) => {
       if (msg.action !== 'ONBOARDING_COMPLETE') return;
@@ -164,11 +155,11 @@ export default function App() {
     return () => chrome.runtime.onMessage.removeListener(handler);
   }, [loadData]);
 
-  // Regular re-sync complete (post-onboarding manual syncs)
+  // Regular re-sync complete
   useEffect(() => {
     const handler = (msg: { action: string; data?: { stoppedEarly?: boolean } }) => {
       if (msg.action !== 'SCROLL_COMPLETE') return;
-      if (!onboardingDoneRef.current) return; // onboarding handled above
+      if (!onboardingDoneRef.current) return;
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
       setLastSynced(new Date());
@@ -231,7 +222,6 @@ export default function App() {
     loadData();
 
     if (syncTabIdRef.current !== null) {
-      // Onboarding sync — stop content script, close tab, complete onboarding
       chrome.tabs.sendMessage(syncTabIdRef.current, { action: 'STOP_SCROLL' }).catch(() => {});
       const tabToClose = syncTabIdRef.current;
       syncTabIdRef.current = null;
@@ -268,12 +258,6 @@ export default function App() {
     let list = applyBaseFilters(bookmarks);
     if (tagFilter) list = list.filter(b => b.tagIds?.includes(tagFilter));
     return list;
-  };
-
-  const getAvailableTags = (): Tag[] => {
-    const base = applyBaseFilters(bookmarks);
-    const usedIds = new Set(base.flatMap(b => b.tagIds ?? []));
-    return tags.filter(t => usedIds.has(t.id));
   };
 
   const openCategoryModal = (cat: Category | null = null) => {
@@ -354,86 +338,77 @@ export default function App() {
 
   if (!ready) return null;
 
-  // Dedicated full-screen screen while first-run sync is in progress
+  // First-run sync screen
   if (!onboardingDone && isSyncing) {
     return (
-      <div className="onboarding-sync-screen">
-        <div className="onboarding-sync-logo">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill="currentColor" />
+      <div className="flex flex-col items-center justify-center h-full bg-bg-base gap-3 p-8 text-center">
+        <div className="text-x-blue font-bold text-base flex items-center gap-2">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
           </svg>
-          <span>bookmarX</span>
+          bookmarX
         </div>
-        <div className="onboarding-sync-spinner" />
-        <p className="onboarding-sync-title">Syncing your bookmarks…</p>
-        <p className="onboarding-sync-count">
-          {syncCount > 0
-            ? `${syncCount} bookmark${syncCount !== 1 ? 's' : ''} captured`
-            : 'Opening x.com/bookmarks…'}
+        <div className="w-8 h-8 border-2 border-bg-hover border-t-x-blue rounded-full animate-spin" />
+        <p className="text-text-primary font-semibold text-sm">Syncing your bookmarks…</p>
+        <p className="text-x-blue text-sm font-medium min-h-5">
+          {syncCount > 0 ? `${syncCount} bookmark${syncCount !== 1 ? 's' : ''} captured` : 'Opening x.com/bookmarks…'}
         </p>
-        <p className="onboarding-sync-sub">
-          We'll close that tab and bring you right back when it's done
-        </p>
-        <button className="onboarding-sync-cancel" onClick={stopSync}>Cancel</button>
+        <p className="text-text-muted text-xs max-w-[200px]">We'll close that tab and bring you right back when done</p>
+        <button
+          className="mt-4 border border-border-x text-text-muted text-xs px-4 py-1.5 rounded-full hover:border-red-500 hover:text-red-500 transition-colors"
+          onClick={stopSync}
+        >
+          Cancel
+        </button>
       </div>
     );
   }
 
   const filtered = getFilteredBookmarks();
-  const availableTags = getAvailableTags();
+  // Keep tags available for potential future use in modals
+  void tags;
 
   return (
-    <div className="app">
-      <TopBar onSettings={() => setShowSettings(true)} />
-      <SearchRow
-        query={searchQuery}
-        onSearch={setSearchQuery}
-        onSync={startSync}
-        isSyncing={isSyncing}
-      />
-      <PillsRow
-        categories={categories}
-        bookmarks={bookmarks}
-        activeCategory={activeCategory}
-        onChange={(cat) => { setActiveCategory(cat); setTagFilter(''); }}
-      />
-      <FiltersRow
-        tags={availableTags}
-        tagFilter={tagFilter}
-        typeFilter={typeFilter}
-        onTagFilter={setTagFilter}
-        onTypeFilter={setTypeFilter}
-      />
+    <div className="h-screen w-full bg-bg-base text-text-primary overflow-hidden flex flex-col">
       {showCustomizeNudge && (
-        <div className="customize-nudge">
-          <span>Default collections applied.</span>
-          <button className="nudge-customize-btn" onClick={() => { setShowCustomizeNudge(false); setShowCollections(true); }}>
+        <div className="flex items-center gap-2 px-3 py-2 bg-x-blue/10 border-b border-border-x text-xs text-text-muted flex-shrink-0">
+          <span className="flex-1">Default collections applied.</span>
+          <button
+            className="text-x-blue font-medium hover:underline"
+            onClick={() => { setShowCustomizeNudge(false); setShowCollections(true); }}
+          >
             Customize →
           </button>
-          <button className="nudge-dismiss" onClick={() => setShowCustomizeNudge(false)}>×</button>
+          <button
+            className="text-text-muted hover:text-text-primary text-base leading-none"
+            onClick={() => setShowCustomizeNudge(false)}
+          >
+            ×
+          </button>
         </div>
       )}
-      {filtered.length === 0 ? (
-        <EmptyState onSync={startSync} />
-      ) : (
-        <BookmarkList
+      <div className="flex-1 min-h-0">
+        <ResponsiveShell
           bookmarks={filtered}
           categories={categories}
+          activeCategory={activeCategory}
+          searchQuery={searchQuery}
+          isSyncing={isSyncing}
+          onSearch={setSearchQuery}
+          onCategoryChange={(cat) => { setActiveCategory(cat); setTagFilter(''); }}
+          onSync={startSync}
+          onExport={() => exportBookmarks('json')}
           onBookmarkClick={(id) => {
             const b = bookmarks.find(x => x.id === id);
             if (b) setDetailBookmark(b);
           }}
+          onManageCollections={() => setShowCollections(true)}
+          onSettings={() => setShowSettings(true)}
         />
+      </div>
+      {isSyncing && onboardingDone && (
+        <SyncOverlay count={syncCount} onStop={stopSync} />
       )}
-      {isSyncing && <SyncOverlay count={syncCount} onStop={stopSync} isOnboarding={!onboardingDone} />}
-      <Footer
-        bookmarkCount={bookmarks.length}
-        categoryCount={categories.length}
-        lastSynced={lastSynced}
-        onExport={() => exportBookmarks('json')}
-        onImport={handleImport}
-        onManage={() => setShowCollections(true)}
-      />
       {showSettings && (
         <SettingsPanel
           theme={settings.theme}
