@@ -14,8 +14,18 @@ import SettingsPanel from './components/SettingsPanel';
 import CollectionsPanel from './components/CollectionsPanel';
 import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
-import Onboarding from './components/Onboarding';
 import ToastContainer from './components/ToastContainer';
+
+const SUGGESTED_CATEGORIES = [
+  { name: 'Tech',     color: '#6366f1', keywords: ['javascript','typescript','python','react','nodejs','github','coding','programming','developer','software'] },
+  { name: 'AI & ML',  color: '#8b5cf6', keywords: ['ai','gpt','llm','openai','claude','chatgpt','machine learning','neural','gemini','deepmind'] },
+  { name: 'Design',   color: '#ec4899', keywords: ['design','ux','ui','figma','css','typography','branding','animation','interface'] },
+  { name: 'Business', color: '#f59e0b', keywords: ['startup','founder','entrepreneurship','saas','product','growth','revenue','b2b','marketing'] },
+  { name: 'Finance',  color: '#10b981', keywords: ['crypto','bitcoin','stocks','investing','trading','finance','web3','defi','eth'] },
+  { name: 'Science',  color: '#0ea5e9', keywords: ['research','science','biology','physics','chemistry','study','paper','space','climate'] },
+  { name: 'Health',   color: '#ef4444', keywords: ['fitness','nutrition','health','workout','wellness','mindfulness','diet','sleep'] },
+  { name: 'News',     color: '#6b7280', keywords: ['politics','economy','election','news','breaking','government','policy'] },
+];
 
 const DEFAULT_ACCENT = '#1d9bf0';
 
@@ -31,8 +41,11 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncCount, setSyncCount] = useState(0);
   const [onboardingDone, setOnboardingDone] = useState(false);
+  const [showCustomizeNudge, setShowCustomizeNudge] = useState(false);
   const [ready, setReady] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const syncTabIdRef = useRef<number | null>(null);
+  const onboardingDoneRef = useRef(false);
   const [showCollections, setShowCollections] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -85,15 +98,77 @@ export default function App() {
       if (onboardingComplete) {
         await loadData();
         setOnboardingDone(true);
+        onboardingDoneRef.current = true;
+      } else {
+        const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
+        if (typeof onboardingSyncTabId === 'number') {
+          // Sync was kicked off by background on install — attach to it
+          try {
+            await chrome.tabs.get(onboardingSyncTabId);
+            syncTabIdRef.current = onboardingSyncTabId;
+            setIsSyncing(true);
+            setSyncCount(0);
+            syncPollRef.current = setInterval(async () => {
+              const r = await chrome.storage.local.get('bookmarks');
+              setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
+            }, 1000);
+          } catch {
+            // Tab is gone — sync finished before panel opened; load whatever was captured
+            await chrome.storage.local.remove('onboardingSyncTabId');
+            await chrome.storage.local.set({ onboardingComplete: true });
+            await loadData();
+            setOnboardingDone(true);
+            onboardingDoneRef.current = true;
+          }
+        } else {
+          // Race condition or storage cleared — start sync ourselves
+          const { categories } = await chrome.storage.local.get('categories');
+          if (!(categories as Category[] ?? []).length) {
+            for (const cat of SUGGESTED_CATEGORIES) {
+              await sendMessage({ action: 'ADD_CATEGORY', data: { category: cat } });
+            }
+          }
+          await chrome.storage.local.set({ pendingAutoScroll: true });
+          const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true });
+          if (tab.id !== undefined) {
+            syncTabIdRef.current = tab.id;
+            await chrome.storage.local.set({ onboardingSyncTabId: tab.id });
+          }
+          setIsSyncing(true);
+          setSyncCount(0);
+          syncPollRef.current = setInterval(async () => {
+            const r = await chrome.storage.local.get('bookmarks');
+            setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
+          }, 1000);
+        }
       }
       setReady(true);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Listen for sync completion from content script
+  // Onboarding sync complete — fired by background once the install crawl finishes
+  useEffect(() => {
+    const handler = (msg: { action: string }) => {
+      if (msg.action !== 'ONBOARDING_COMPLETE') return;
+      if (syncPollRef.current) clearInterval(syncPollRef.current);
+      syncTabIdRef.current = null;
+      setIsSyncing(false);
+      setLastSynced(new Date());
+      loadData().then(() => {
+        onboardingDoneRef.current = true;
+        setOnboardingDone(true);
+        setShowCustomizeNudge(true);
+      });
+    };
+    chrome.runtime.onMessage.addListener(handler);
+    return () => chrome.runtime.onMessage.removeListener(handler);
+  }, [loadData]);
+
+  // Regular re-sync complete (post-onboarding manual syncs)
   useEffect(() => {
     const handler = (msg: { action: string; data?: { stoppedEarly?: boolean } }) => {
       if (msg.action !== 'SCROLL_COMPLETE') return;
+      if (!onboardingDoneRef.current) return; // onboarding handled above
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
       setLastSynced(new Date());
@@ -154,6 +229,21 @@ export default function App() {
     if (syncPollRef.current) clearInterval(syncPollRef.current);
     setIsSyncing(false);
     loadData();
+
+    if (syncTabIdRef.current !== null) {
+      // Onboarding sync — stop content script, close tab, complete onboarding
+      chrome.tabs.sendMessage(syncTabIdRef.current, { action: 'STOP_SCROLL' }).catch(() => {});
+      const tabToClose = syncTabIdRef.current;
+      syncTabIdRef.current = null;
+      setTimeout(() => chrome.tabs.remove(tabToClose).catch(() => {}), 600);
+      await chrome.storage.local.remove('onboardingSyncTabId');
+      await chrome.storage.local.set({ onboardingComplete: true });
+      onboardingDoneRef.current = true;
+      setOnboardingDone(true);
+      setShowCustomizeNudge(true);
+      return;
+    }
+
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
     if (tab?.id) chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
   };
@@ -262,26 +352,31 @@ export default function App() {
     return r.category;
   };
 
-  const completeOnboarding = async (selectedCategories: Array<{ name: string; color: string; keywords: string[] }>) => {
-    for (const cat of selectedCategories) {
-      await sendMessage({ action: 'ADD_CATEGORY', data: { category: cat } });
-    }
-    await chrome.storage.local.set({ onboardingComplete: true });
-    await loadData();
-    setOnboardingDone(true);
-    startSync();
-  };
-
-  const skipOnboarding = async () => {
-    await chrome.storage.local.set({ onboardingComplete: true });
-    await loadData();
-    setOnboardingDone(true);
-  };
-
   if (!ready) return null;
 
-  if (!onboardingDone) {
-    return <Onboarding onComplete={completeOnboarding} onSkip={skipOnboarding} />;
+  // Dedicated full-screen screen while first-run sync is in progress
+  if (!onboardingDone && isSyncing) {
+    return (
+      <div className="onboarding-sync-screen">
+        <div className="onboarding-sync-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill="currentColor" />
+          </svg>
+          <span>bookmarX</span>
+        </div>
+        <div className="onboarding-sync-spinner" />
+        <p className="onboarding-sync-title">Syncing your bookmarks…</p>
+        <p className="onboarding-sync-count">
+          {syncCount > 0
+            ? `${syncCount} bookmark${syncCount !== 1 ? 's' : ''} captured`
+            : 'Opening x.com/bookmarks…'}
+        </p>
+        <p className="onboarding-sync-sub">
+          We'll close that tab and bring you right back when it's done
+        </p>
+        <button className="onboarding-sync-cancel" onClick={stopSync}>Cancel</button>
+      </div>
+    );
   }
 
   const filtered = getFilteredBookmarks();
@@ -309,6 +404,15 @@ export default function App() {
         onTagFilter={setTagFilter}
         onTypeFilter={setTypeFilter}
       />
+      {showCustomizeNudge && (
+        <div className="customize-nudge">
+          <span>Default collections applied.</span>
+          <button className="nudge-customize-btn" onClick={() => { setShowCustomizeNudge(false); setShowCollections(true); }}>
+            Customize →
+          </button>
+          <button className="nudge-dismiss" onClick={() => setShowCustomizeNudge(false)}>×</button>
+        </div>
+      )}
       {filtered.length === 0 ? (
         <EmptyState onSync={startSync} />
       ) : (
@@ -321,7 +425,7 @@ export default function App() {
           }}
         />
       )}
-      {isSyncing && <SyncOverlay count={syncCount} onStop={stopSync} />}
+      {isSyncing && <SyncOverlay count={syncCount} onStop={stopSync} isOnboarding={!onboardingDone} />}
       <Footer
         bookmarkCount={bookmarks.length}
         categoryCount={categories.length}

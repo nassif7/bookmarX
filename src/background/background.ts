@@ -1,3 +1,14 @@
+const SUGGESTED_CATEGORIES = [
+  { name: 'Tech',     color: '#6366f1', keywords: ['javascript','typescript','python','react','nodejs','github','coding','programming','developer','software'] },
+  { name: 'AI & ML',  color: '#8b5cf6', keywords: ['ai','gpt','llm','openai','claude','chatgpt','machine learning','neural','gemini','deepmind'] },
+  { name: 'Design',   color: '#ec4899', keywords: ['design','ux','ui','figma','css','typography','branding','animation','interface'] },
+  { name: 'Business', color: '#f59e0b', keywords: ['startup','founder','entrepreneurship','saas','product','growth','revenue','b2b','marketing'] },
+  { name: 'Finance',  color: '#10b981', keywords: ['crypto','bitcoin','stocks','investing','trading','finance','web3','defi','eth'] },
+  { name: 'Science',  color: '#0ea5e9', keywords: ['research','science','biology','physics','chemistry','study','paper','space','climate'] },
+  { name: 'Health',   color: '#ef4444', keywords: ['fitness','nutrition','health','workout','wellness','mindfulness','diet','sleep'] },
+  { name: 'News',     color: '#6b7280', keywords: ['politics','economy','election','news','breaking','government','policy'] },
+];
+
 interface Bookmark {
   id: string;
   text: string;
@@ -50,8 +61,17 @@ async function initializeStorage() {
 chrome.runtime.onInstalled.addListener((details) => {
   initializeStorage();
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-  if (details.reason === 'install' || details.reason === 'update') {
-    chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  if (details.reason === 'install') {
+    (async () => {
+      for (const cat of SUGGESTED_CATEGORIES) {
+        await addCategory(cat);
+      }
+      await chrome.storage.local.set({ pendingAutoScroll: true, isOnboardingSync: true });
+      const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks' });
+      if (tab.id !== undefined) {
+        await chrome.storage.local.set({ onboardingSyncTabId: tab.id });
+      }
+    })();
   }
 });
 
@@ -60,15 +80,36 @@ chrome.runtime.onStartup.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message && typeof message.action === 'string' && message.action === 'CLOSE_WELCOME_TAB') {
-    const tabId = sender.tab?.id;
-    if (typeof tabId === 'number') {
-      chrome.tabs.remove(tabId);
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || typeof message.action !== 'string') return;
+
+  if (message.action === 'SCROLL_COMPLETE') {
+    (async () => {
+      const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
+      if (typeof onboardingSyncTabId === 'number') {
+        await chrome.storage.local.set({ onboardingComplete: true });
+        await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
+        // Notify the x.com tab overlay
+        chrome.tabs.sendMessage(onboardingSyncTabId, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
+        // Notify the side panel if it is open
+        chrome.runtime.sendMessage({ action: 'ONBOARDING_COMPLETE' }).catch(() => {});
+      }
       sendResponse({ success: true });
-    } else {
-      sendResponse({ success: false, error: 'No tab ID available' });
+    })();
+    return true;
+  }
+
+  if (message.action === 'OPEN_SIDE_PANEL') {
+    const windowId = _sender.tab?.windowId;
+    const tabId = _sender.tab?.id;
+    if (windowId !== undefined) {
+      chrome.sidePanel.open({ windowId }).catch(() => {});
     }
+    // Close the x.com onboarding tab after a short delay
+    if (tabId !== undefined) {
+      setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 800);
+    }
+    sendResponse({ success: true });
     return true;
   }
 
@@ -101,8 +142,7 @@ async function handleMessage(message: { action: string; data?: Record<string, un
     case 'SEARCH_BOOKMARKS':   return searchBookmarks(data.query as string);
     case 'GET_STATS':          return getStats();
     case 'RECATEGORIZE_BOOKMARKS': return recategorizeBookmarks();
-    case 'SCROLL_PROGRESS':
-    case 'SCROLL_COMPLETE':    return { success: true };
+    case 'SCROLL_PROGRESS':    return { success: true };
     default:                   return { success: false, error: 'Unknown action' };
   }
 }

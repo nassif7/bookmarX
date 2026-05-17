@@ -52,8 +52,12 @@
     chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly: stopEarly } }).catch(() => {});
 
     if (window.location.pathname.startsWith('/i/bookmarks')) {
-      const homeUrl = window.location.hostname.includes('x.com') ? 'https://x.com/' : 'https://twitter.com/home';
-      window.location.href = homeUrl;
+      const { isOnboardingSync } = await chrome.storage.local.get('isOnboardingSync');
+      if (!isOnboardingSync) {
+        const homeUrl = window.location.hostname.includes('x.com') ? 'https://x.com/' : 'https://twitter.com/home';
+        window.location.href = homeUrl;
+      }
+      // For onboarding, stay on the page so the overlay can show the "done" state
     }
   }
 
