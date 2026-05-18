@@ -52,12 +52,12 @@
     chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly: stopEarly } }).catch(() => {});
 
     if (window.location.pathname.startsWith('/i/bookmarks')) {
-      const { isOnboardingSync } = await chrome.storage.local.get('isOnboardingSync');
-      if (!isOnboardingSync) {
+      const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
+      if (!isOnboardingSync && !syncOverlayActive) {
         const homeUrl = window.location.hostname.includes('x.com') ? 'https://x.com/' : 'https://twitter.com/home';
         window.location.href = homeUrl;
       }
-      // For onboarding, stay on the page so the overlay can show the "done" state
+      // Stay on page when overlay is active so hint.ts can show the done state
     }
   }
 

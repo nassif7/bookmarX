@@ -9,6 +9,7 @@ import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
+import OnboardingSyncModal from './components/OnboardingSyncModal';
 
 const SUGGESTED_CATEGORIES = [
   { name: 'Tech',     color: '#6366f1', keywords: ['javascript','typescript','python','react','nodejs','github','coding','programming','developer','software'] },
@@ -185,29 +186,11 @@ export default function App() {
 
   const startSync = async () => {
     if (isSyncing) return;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
-    if (!tab?.url) { addToast('Could not access current tab', 'error'); return; }
-    if (!tab.url.includes('x.com') && !tab.url.includes('twitter.com')) {
-      addToast('Open x.com first, then sync', 'warning'); return;
-    }
-    const sendStart = () => new Promise<void>((resolve, reject) => {
-      chrome.tabs.sendMessage(tab.id!, { action: 'START_AUTO_SCROLL' }, () => {
-        if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
-        else resolve();
-      });
-    });
-    try {
-      await sendStart();
-    } catch {
-      try {
-        await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ['content/injected.js'], world: 'MAIN' });
-        await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ['content/content.js'] });
-        await new Promise(r => setTimeout(r, 300));
-        await sendStart();
-      } catch {
-        addToast('Could not reach x.com — try refreshing it', 'error'); return;
-      }
-    }
+    // Always open a fresh tab to x.com/i/bookmarks so the overlay can appear
+    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
+    if (!tab?.id) { addToast('Could not open x.com', 'error'); return; }
+    syncTabIdRef.current = tab.id;
+    await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
     setIsSyncing(true);
     setSyncCount(0);
     syncPollRef.current = setInterval(async () => {
@@ -221,21 +204,28 @@ export default function App() {
     setIsSyncing(false);
     loadData();
 
-    if (syncTabIdRef.current !== null) {
-      chrome.tabs.sendMessage(syncTabIdRef.current, { action: 'STOP_SCROLL' }).catch(() => {});
-      const tabToClose = syncTabIdRef.current;
-      syncTabIdRef.current = null;
-      setTimeout(() => chrome.tabs.remove(tabToClose).catch(() => {}), 600);
-      await chrome.storage.local.remove('onboardingSyncTabId');
-      await chrome.storage.local.set({ onboardingComplete: true });
-      onboardingDoneRef.current = true;
-      setOnboardingDone(true);
-      setShowCustomizeNudge(true);
+    const tabId = syncTabIdRef.current;
+    syncTabIdRef.current = null;
+
+    if (tabId !== null) {
+      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive']);
+      if (!onboardingDoneRef.current) {
+        await chrome.storage.local.set({ onboardingComplete: true });
+        onboardingDoneRef.current = true;
+        setOnboardingDone(true);
+        setShowCustomizeNudge(true);
+      }
+      setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
       return;
     }
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
-    if (tab?.id) chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
+    if (tab?.id) {
+      chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
+      await chrome.storage.local.remove('syncOverlayActive');
+      setTimeout(() => chrome.tabs.update(tab.id!, { url: 'https://x.com/home' }).catch(() => {}), 500);
+    }
   };
 
   const applyBaseFilters = (list: Bookmark[]): Bookmark[] => {
@@ -338,38 +328,15 @@ export default function App() {
 
   if (!ready) return null;
 
-  // First-run sync screen
-  if (!onboardingDone && isSyncing) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full bg-bg-base gap-3 p-8 text-center">
-        <div className="text-x-blue font-bold text-base flex items-center gap-2">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
-          </svg>
-          bookmarX
-        </div>
-        <div className="w-8 h-8 border-2 border-bg-hover border-t-x-blue rounded-full animate-spin" />
-        <p className="text-text-primary font-semibold text-sm">Syncing your bookmarks…</p>
-        <p className="text-x-blue text-sm font-medium min-h-5">
-          {syncCount > 0 ? `${syncCount} bookmark${syncCount !== 1 ? 's' : ''} captured` : 'Opening x.com/bookmarks…'}
-        </p>
-        <p className="text-text-muted text-xs max-w-[200px]">We'll close that tab and bring you right back when done</p>
-        <button
-          className="mt-4 border border-border-x text-text-muted text-xs px-4 py-1.5 rounded-full hover:border-red-500 hover:text-red-500 transition-colors"
-          onClick={stopSync}
-        >
-          Cancel
-        </button>
-      </div>
-    );
-  }
-
   const filtered = getFilteredBookmarks();
   // Keep tags available for potential future use in modals
   void tags;
 
   return (
     <div className="h-screen w-full bg-bg-base text-text-primary overflow-hidden flex flex-col">
+      {!onboardingDone && isSyncing && (
+        <OnboardingSyncModal count={syncCount} onCancel={stopSync} />
+      )}
       {showCustomizeNudge && (
         <div className="flex items-center gap-2 px-3 py-2 bg-x-blue/10 border-b border-border-x text-xs text-text-muted flex-shrink-0">
           <span className="flex-1">Default collections applied.</span>

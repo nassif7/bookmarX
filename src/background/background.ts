@@ -84,15 +84,54 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message.action !== 'string') return;
 
   if (message.action === 'SCROLL_COMPLETE') {
+    // Open side panel synchronously before any awaits so the event context is preserved
+    const windowId = _sender.tab?.windowId;
+    const tabId = _sender.tab?.id;
+    if (windowId !== undefined) {
+      chrome.sidePanel.open({ windowId }).catch(() => {});
+    }
     (async () => {
-      const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
+      const { onboardingSyncTabId, syncOverlayActive } = await chrome.storage.local.get(['onboardingSyncTabId', 'syncOverlayActive']);
       if (typeof onboardingSyncTabId === 'number') {
+        // Onboarding sync finished
         await chrome.storage.local.set({ onboardingComplete: true });
         await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
-        // Notify the x.com tab overlay
         chrome.tabs.sendMessage(onboardingSyncTabId, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
-        // Notify the side panel if it is open
         chrome.runtime.sendMessage({ action: 'ONBOARDING_COMPLETE' }).catch(() => {});
+        if (tabId !== undefined) {
+          setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 2500);
+        }
+      } else if (syncOverlayActive) {
+        // Regular sync with overlay finished
+        await chrome.storage.local.remove('syncOverlayActive');
+        if (tabId !== undefined) {
+          chrome.tabs.sendMessage(tabId, { action: 'REGULAR_SYNC_COMPLETE' }).catch(() => {});
+          setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 2500);
+        }
+      }
+      sendResponse({ success: true });
+    })();
+    return true;
+  }
+
+  if (message.action === 'CANCEL_SYNC') {
+    // Open panel synchronously (no-op if already open)
+    const windowId = _sender.tab?.windowId;
+    const tabId = _sender.tab?.id;
+    if (windowId !== undefined) {
+      chrome.sidePanel.open({ windowId }).catch(() => {});
+    }
+    if (tabId !== undefined) {
+      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+    }
+    (async () => {
+      const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
+      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive']);
+      if (typeof onboardingSyncTabId === 'number') {
+        await chrome.storage.local.set({ onboardingComplete: true });
+      }
+      if (tabId !== undefined) {
+        setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
       }
       sendResponse({ success: true });
     })();
