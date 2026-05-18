@@ -18,6 +18,7 @@ export interface ShellProps {
   onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
+  onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
   onSettings: () => void;

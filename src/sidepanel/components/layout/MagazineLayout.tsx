@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  Search, SlidersHorizontal, RefreshCw, Download, Plus, Settings,
+  Search, RefreshCw, Download, Upload, Plus, Settings,
   Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown,
 } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
@@ -31,6 +31,7 @@ interface Props {
   onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
+  onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
   onSettings: () => void;
@@ -39,13 +40,14 @@ interface Props {
 
 export default function MagazineLayout({
   bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
-  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onBookmarkClick,
+  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
   onManageCollections, onSettings, onEditCategory,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
 
   const showSidebar = width >= 768;
-  const columns    = width >= 1024 ? 3 : 2;
+  const columns    = width >= 1024 ? 3 : width >= 768 ? 2 : 1;
 
   return (
     <div className="flex h-full bg-bg-base overflow-hidden" onClick={() => setExportOpen(false)}>
@@ -130,15 +132,6 @@ export default function MagazineLayout({
               />
             </div>
 
-            {/* Filters */}
-            <button
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors flex-shrink-0"
-              onClick={() => {}}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              Filters
-            </button>
-
             {/* Sync */}
             <button
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors flex-shrink-0 disabled:opacity-40"
@@ -152,7 +145,7 @@ export default function MagazineLayout({
             {/* Export */}
             <div className="relative flex-shrink-0">
               <button
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors"
                 onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
               >
                 <Download className="w-3.5 h-3.5" />
@@ -167,6 +160,17 @@ export default function MagazineLayout({
                 </div>
               )}
             </div>
+
+            {/* Import */}
+            <input ref={importRef} type="file" accept=".json" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) { onImport(f); e.target.value = ''; } }} />
+            <button
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity flex-shrink-0"
+              onClick={() => importRef.current?.click()}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import JSON
+            </button>
           </div>
 
           {/* Row 2: media type — 1×4 row */}

@@ -367,6 +367,7 @@ export default function App() {
           onTypeFilter={setTypeFilter}
           onSync={startSync}
           onExport={() => exportBookmarks('json')}
+          onImport={handleImport}
           onBookmarkClick={(id) => {
             const b = bookmarks.find(x => x.id === id);
             if (b) setDetailBookmark(b);

@@ -82,7 +82,7 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
       </div>
 
       {/* Text */}
-      <p className="text-text-primary text-[15px] leading-[20px] px-4 pb-2 line-clamp-3 break-words">{text}</p>
+      <p className="text-text-primary text-[15px] leading-[20px] px-4 pb-2 break-words">{text}</p>
 
       {/* Media */}
       {mediaUrls.length > 0 && (

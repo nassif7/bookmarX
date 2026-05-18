@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Search, SlidersHorizontal, RefreshCw, Download, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown } from 'lucide-react';
+import { Search, RefreshCw, Download, Upload, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
 import type { Bookmark, Category } from '../../../types';
 
@@ -23,6 +23,7 @@ interface Props {
   onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
+  onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
   onSettings: () => void;
@@ -30,10 +31,11 @@ interface Props {
 
 export default function CompactLayout({
   bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
-  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onBookmarkClick,
+  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
 
   // sub-breakpoint: < 380 = xs (1-col filters, icon-only header)
   const isXs = width < 380;
@@ -77,25 +79,19 @@ export default function CompactLayout({
           </div>
         </div>
 
-        {/* Action buttons — icon-only in compact */}
+        {/* Action buttons */}
         <div className="flex items-center gap-2 px-3 pb-2">
           <button
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
-            onClick={() => {}}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {!isXs && 'Filters'}
-          </button>
-          <button
-            className="flex items-center justify-center px-3 py-2 rounded-xl border border-border-x text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-40"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors disabled:opacity-40 flex-shrink-0"
             onClick={onSync}
             disabled={isSyncing}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            {!isXs && 'Sync'}
           </button>
-          <div className="relative">
+          <div className="relative flex-shrink-0">
             <button
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors"
               onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
             >
               <Download className="w-3.5 h-3.5" />
@@ -114,6 +110,15 @@ export default function CompactLayout({
               </div>
             )}
           </div>
+          <input ref={importRef} type="file" accept=".json" className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) { onImport(f); e.target.value = ''; } }} />
+          <button
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity flex-shrink-0"
+            onClick={() => importRef.current?.click()}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            {!isXs && 'Import JSON'}
+          </button>
         </div>
 
         {/* Media type filter — 1-col at xs, 2x2 grid above 380px */}
