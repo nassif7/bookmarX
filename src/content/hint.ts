@@ -164,13 +164,28 @@
 
       titleEl.textContent = `${n} bookmark${n !== 1 ? 's' : ''} synced!`;
       titleEl.style.color = '#10b981';
-      countEl.textContent = 'Opening bookmarX…';
-      countEl.style.color = '#71767b';
+      countEl.style.display = 'none';
       hintEl.style.display = 'none';
       divider.remove();
       dismiss.remove();
 
-      setTimeout(() => card.remove(), 1500);
+      // Replace cancel with an explicit "Open bookmarX" button so the panel
+      // opens from a real user gesture (Chrome blocks sidePanel.open otherwise)
+      const openBtn = document.createElement('button');
+      openBtn.textContent = 'Open bookmarX →';
+      Object.assign(openBtn.style, {
+        background: '#e7e9ea', border: 'none',
+        borderRadius: '50px', padding: '10px 24px',
+        fontSize: '14px', fontWeight: '700', color: '#0f1419',
+        cursor: 'pointer', transition: 'opacity 0.15s',
+      });
+      openBtn.addEventListener('mouseover', () => { openBtn.style.opacity = '0.85'; });
+      openBtn.addEventListener('mouseout',  () => { openBtn.style.opacity = '1'; });
+      openBtn.addEventListener('click', () => {
+        card.remove();
+        chrome.runtime.sendMessage({ action: 'OPEN_SIDE_PANEL' }).catch(() => {});
+      });
+      card.appendChild(openBtn);
     });
   };
 

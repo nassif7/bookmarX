@@ -49,7 +49,7 @@ export default function CompactLayout({
       >
         {/* Search */}
         <div className="px-3 pt-3 pb-2">
-          <div className="relative">
+          <div className="relative" data-tour="search">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
             <input
               className="w-full h-9 pl-9 pr-3 rounded-xl text-[14px] text-text-primary placeholder-text-muted outline-none border border-border-x focus:border-x-blue transition-colors"
@@ -82,6 +82,7 @@ export default function CompactLayout({
         {/* Action buttons */}
         <div className="flex items-center gap-2 px-3 pb-2">
           <button
+            data-tour="sync"
             className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors disabled:opacity-40 flex-shrink-0"
             onClick={onSync}
             disabled={isSyncing}
@@ -89,7 +90,7 @@ export default function CompactLayout({
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
             {!isXs && 'Sync'}
           </button>
-          <div className="relative flex-shrink-0">
+          <div className="relative flex-shrink-0" data-tour="export">
             <button
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors"
               onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
@@ -113,6 +114,7 @@ export default function CompactLayout({
           <input ref={importRef} type="file" accept=".json" className="hidden"
             onChange={e => { const f = e.target.files?.[0]; if (f) { onImport(f); e.target.value = ''; } }} />
           <button
+            data-tour="import"
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity flex-shrink-0"
             onClick={() => importRef.current?.click()}
           >
@@ -122,7 +124,7 @@ export default function CompactLayout({
         </div>
 
         {/* Media type filter — 1-col at xs, 2x2 grid above 380px */}
-        <div className="px-3 pb-2">
+        <div className="px-3 pb-2" data-tour="media-filter">
           <div className={`grid gap-1.5 ${isXs ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {MEDIA_FILTERS.map(f => (
               <button

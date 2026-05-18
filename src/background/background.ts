@@ -100,10 +100,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
       } else if (syncOverlayActive) {
         // Regular sync with overlay finished
-        await chrome.storage.local.remove('syncOverlayActive');
+        await chrome.storage.local.remove(['syncOverlayActive', 'returnTabId']);
+        // Notify the panel so it clears isSyncing
+        chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly: !!(message.data as Record<string, unknown>)?.stoppedEarly } }).catch(() => {});
         if (tabId !== undefined) {
+          // Show done state in hint.ts overlay, then close the sync tab.
+          // Closing the tab makes Chrome automatically focus the previous tab,
+          // which has the side panel bound to it — no returnTabId needed.
           chrome.tabs.sendMessage(tabId, { action: 'REGULAR_SYNC_COMPLETE' }).catch(() => {});
-          setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 2500);
+          setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 1800);
         }
       }
       sendResponse({ success: true });

@@ -57,10 +57,11 @@ export default function MagazineLayout({
 
       {/* ── Sidebar (768+) ── */}
       {showSidebar && (
-        <div className="w-[200px] flex-shrink-0 border-r border-border-x flex flex-col overflow-hidden">
+        <div data-tour="collections" className="w-[200px] flex-shrink-0 border-r border-border-x flex flex-col overflow-hidden">
           <div className="px-4 pt-4 pb-3 border-b border-border-x flex-shrink-0">
             <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wider mb-3">Collections</p>
             <button
+              data-tour="new-collection"
               className="w-full flex items-center justify-center gap-2 bg-text-primary text-bg-base py-2.5 rounded-xl font-semibold text-[13px] hover:opacity-80 transition-opacity"
               onClick={() => onNewCollection?.()}
             >
@@ -141,7 +142,7 @@ export default function MagazineLayout({
             )}
 
             {/* Search */}
-            <div className="relative flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0" data-tour="search">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
               <input
                 className="w-full h-9 pl-9 pr-3 rounded-xl text-[14px] text-text-primary placeholder-text-muted outline-none border border-border-x focus:border-x-blue transition-colors"
@@ -154,6 +155,7 @@ export default function MagazineLayout({
 
             {/* Sync */}
             <button
+              data-tour="sync"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors flex-shrink-0 disabled:opacity-40"
               onClick={onSync}
               disabled={isSyncing}
@@ -163,7 +165,7 @@ export default function MagazineLayout({
             </button>
 
             {/* Export */}
-            <div className="relative flex-shrink-0">
+            <div className="relative flex-shrink-0" data-tour="export">
               <button
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors"
                 onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
@@ -185,6 +187,7 @@ export default function MagazineLayout({
             <input ref={importRef} type="file" accept=".json" className="hidden"
               onChange={e => { const f = e.target.files?.[0]; if (f) { onImport(f); e.target.value = ''; } }} />
             <button
+              data-tour="import"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity flex-shrink-0"
               onClick={() => importRef.current?.click()}
             >
@@ -194,7 +197,7 @@ export default function MagazineLayout({
           </div>
 
           {/* Row 2: media type — 1×4 row */}
-          <div className="flex items-center gap-2 px-4 pb-3">
+          <div data-tour="media-filter" className="flex items-center gap-2 px-4 pb-3">
             <span className="text-text-muted text-[13px] flex-shrink-0">Media Type:</span>
             <div className="flex gap-1.5">
               {MEDIA_FILTERS.map(f => (

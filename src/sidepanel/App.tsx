@@ -10,6 +10,7 @@ import BookmarkDetailModal from './components/BookmarkDetailModal';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
 import OnboardingSyncModal from './components/OnboardingSyncModal';
+import TourGuide from './components/TourGuide';
 
 const DEFAULT_ACCENT = '#1d9bf0';
 
@@ -36,6 +37,7 @@ export default function App() {
   const [detailBookmark, setDetailBookmark] = useState<Bookmark | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [, setLastSynced] = useState<Date | null>(null);
+  const [runTour, setRunTour] = useState(false);
   const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const addToast = useCallback((message: string, type: ToastItem['type'] = 'success') => {
@@ -129,10 +131,12 @@ export default function App() {
       syncTabIdRef.current = null;
       setIsSyncing(false);
       setLastSynced(new Date());
-      loadData().then(() => {
+      loadData().then(async () => {
         onboardingDoneRef.current = true;
         setOnboardingDone(true);
         setShowCustomizeNudge(true);
+        const { tourSeen } = await chrome.storage.local.get('tourSeen');
+        if (!tourSeen) setRunTour(true);
       });
     };
     chrome.runtime.onMessage.addListener(handler);
@@ -169,11 +173,14 @@ export default function App() {
 
   const startSync = async () => {
     if (isSyncing) return;
-    // Always open a fresh tab to x.com/i/bookmarks so the overlay can appear
-    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
-    if (!tab?.id) { addToast('Could not open x.com', 'error'); return; }
-    syncTabIdRef.current = tab.id;
+    // Set flags before creating the tab so hint.ts reads them in time
     await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
+    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
+    if (!tab?.id) {
+      await chrome.storage.local.remove(['pendingAutoScroll', 'syncOverlayActive']);
+      addToast('Could not open x.com', 'error'); return;
+    }
+    syncTabIdRef.current = tab.id;
     setIsSyncing(true);
     setSyncCount(0);
     syncPollRef.current = setInterval(async () => {
@@ -403,6 +410,10 @@ export default function App() {
         />
       )}
       <ToastContainer toasts={toasts} />
+      <TourGuide
+        run={runTour}
+        onFinish={() => { setRunTour(false); chrome.storage.local.set({ tourSeen: true }); }}
+      />
     </div>
   );
 }
