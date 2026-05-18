@@ -112,6 +112,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === 'NOT_LOGGED_IN') {
+    (async () => {
+      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete', 'syncOverlayActive']);
+      sendResponse({ success: true });
+    })();
+    return true;
+  }
+
   if (message.action === 'CANCEL_ONBOARDING_SYNC') {
     const tabId = _sender.tab?.id;
     (async () => {

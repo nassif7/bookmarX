@@ -1,8 +1,116 @@
 (async () => {
-  if (!window.location.pathname.startsWith('/i/bookmarks')) return;
+  function isLoginUrl(url: string): boolean {
+    return /x\.com\/(i\/flow\/)?login/.test(url) || window.location.hostname === 'accounts.twitter.com';
+  }
 
   const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
-  if (!isOnboardingSync && !syncOverlayActive) return;
+  const hasPendingSync = !!(isOnboardingSync || syncOverlayActive);
+
+  // ── Not-logged-in card ────────────────────────────────
+  function showNotLoggedIn(wasOnboarding: boolean) {
+    const style = document.createElement('style');
+    style.textContent = `@keyframes bx-fadein { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }`;
+    document.head?.appendChild(style);
+
+    const card = document.createElement('div');
+    Object.assign(card.style, {
+      position: 'fixed', top: '50%', left: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: '340px',
+      background: '#000000',
+      border: '1px solid #2f3336',
+      borderRadius: '24px',
+      padding: '32px 28px',
+      zIndex: '2147483647',
+      fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      boxShadow: '0 24px 64px rgba(0,0,0,0.8)',
+      display: 'flex', flexDirection: 'column', alignItems: 'center',
+      gap: '16px',
+      animation: 'bx-fadein 0.3s ease',
+      cursor: 'default',
+    });
+
+    const logo = document.createElement('div');
+    Object.assign(logo.style, { display: 'flex', alignItems: 'center', gap: '8px' });
+    logo.innerHTML = `
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d9bf0">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+      </svg>
+      <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">bookmarX</span>
+    `;
+
+    const iconEl = document.createElement('div');
+    Object.assign(iconEl.style, {
+      width: '56px', height: '56px',
+      background: 'rgba(245,158,11,0.12)',
+      border: '2px solid #f59e0b',
+      borderRadius: '50%',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: '24px', color: '#f59e0b',
+    });
+    iconEl.textContent = '⚠';
+
+    const textWrap = document.createElement('div');
+    Object.assign(textWrap.style, { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' });
+    const titleEl = document.createElement('p');
+    titleEl.textContent = "You're not logged in to X";
+    Object.assign(titleEl.style, { margin: '0', fontSize: '16px', fontWeight: '700', color: '#e7e9ea' });
+    const subEl = document.createElement('p');
+    subEl.textContent = 'Log in first, then come back to sync your bookmarks.';
+    Object.assign(subEl.style, { margin: '0', fontSize: '13px', color: '#71767b', lineHeight: '1.5' });
+    textWrap.append(titleEl, subEl);
+
+    const divider = document.createElement('div');
+    Object.assign(divider.style, { width: '100%', borderTop: '1px solid #2f3336' });
+
+    const notifyBg = () => {
+      chrome.runtime.sendMessage({ action: 'NOT_LOGGED_IN', data: { wasOnboarding } }).catch(() => {});
+    };
+
+    const loginBtn = document.createElement('button');
+    loginBtn.textContent = 'Log in to X →';
+    Object.assign(loginBtn.style, {
+      width: '100%',
+      background: '#e7e9ea', border: 'none',
+      borderRadius: '50px', padding: '10px 24px',
+      fontSize: '14px', fontWeight: '700', color: '#0f1419',
+      cursor: 'pointer', transition: 'opacity 0.15s',
+    });
+    loginBtn.addEventListener('mouseover', () => { loginBtn.style.opacity = '0.85'; });
+    loginBtn.addEventListener('mouseout',  () => { loginBtn.style.opacity = '1'; });
+    loginBtn.addEventListener('click', () => {
+      card.remove();
+      notifyBg();
+      window.location.href = 'https://x.com/login';
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.textContent = 'Dismiss';
+    Object.assign(dismissBtn.style, {
+      background: 'none', border: '1px solid #2f3336',
+      borderRadius: '50px', padding: '8px 20px',
+      fontSize: '13px', fontWeight: '600', color: '#71767b',
+      cursor: 'pointer', transition: 'color 0.15s, border-color 0.15s',
+    });
+    dismissBtn.addEventListener('mouseover', () => { dismissBtn.style.color = '#e7e9ea'; dismissBtn.style.borderColor = '#555'; });
+    dismissBtn.addEventListener('mouseout',  () => { dismissBtn.style.color = '#71767b'; dismissBtn.style.borderColor = '#2f3336'; });
+    dismissBtn.addEventListener('click', () => {
+      card.remove();
+      notifyBg();
+    });
+
+    card.append(logo, iconEl, textWrap, divider, loginBtn, dismissBtn);
+    document.body?.appendChild(card);
+  }
+
+  // ── Login page redirect ───────────────────────────────
+  if (isLoginUrl(window.location.href)) {
+    if (hasPendingSync) showNotLoggedIn(!!isOnboardingSync);
+    return;
+  }
+
+  if (!window.location.pathname.startsWith('/i/bookmarks')) return;
+  if (!hasPendingSync) return;
 
   const isOnboarding = !!isOnboardingSync;
 
@@ -34,14 +142,6 @@
   const preventScroll = (e: Event) => e.preventDefault();
   document.addEventListener('wheel',     preventScroll, { passive: false, capture: true });
   document.addEventListener('touchmove', preventScroll, { passive: false, capture: true });
-
-  const cleanup = () => {
-    backdrop.remove();
-    card.remove();
-    document.removeEventListener('wheel',     preventScroll, true);
-    document.removeEventListener('touchmove', preventScroll, true);
-    clearInterval(poll);
-  };
 
   // ── Card ─────────────────────────────────────────────
   const card = document.createElement('div');
@@ -132,10 +232,8 @@
   });
   cancelBtn.addEventListener('click', () => {
     if (isDone) {
-      // Sync already complete — just dismiss, bookmarks are kept
       cleanup();
     } else {
-      // Cancel during sync — stop crawl, discard partial bookmarks
       cleanup();
       if (isOnboarding) {
         chrome.runtime.sendMessage({ action: 'CANCEL_ONBOARDING_SYNC' }).catch(() => {});
@@ -156,10 +254,29 @@
     countEl.textContent = n > 0 ? `${n} bookmark${n !== 1 ? 's' : ''} found so far` : 'Scanning…';
   }, 1000);
 
+  // ── URL watcher (mid-sync login redirect) ────────────
+  let urlWatcher: ReturnType<typeof setInterval> | null = setInterval(() => {
+    if (isLoginUrl(window.location.href)) {
+      if (urlWatcher) { clearInterval(urlWatcher); urlWatcher = null; }
+      cleanup();
+      showNotLoggedIn(isOnboarding);
+    }
+  }, 500);
+
+  const cleanup = () => {
+    backdrop.remove();
+    card.remove();
+    document.removeEventListener('wheel',     preventScroll, true);
+    document.removeEventListener('touchmove', preventScroll, true);
+    clearInterval(poll);
+    if (urlWatcher) { clearInterval(urlWatcher); urlWatcher = null; }
+  };
+
   // ── Done state ───────────────────────────────────────
   const showDone = () => {
     isDone = true;
     clearInterval(poll);
+    if (urlWatcher) { clearInterval(urlWatcher); urlWatcher = null; }
     backdrop.remove();
     document.removeEventListener('wheel',     preventScroll, true);
     document.removeEventListener('touchmove', preventScroll, true);
@@ -199,10 +316,7 @@
         chrome.runtime.sendMessage({ action: 'OPEN_SIDE_PANEL' }).catch(() => {});
       });
 
-      // Insert open button before the divider
       card.insertBefore(openBtn, divider);
-
-      // Update cancel to just "Dismiss"
       cancelBtn.textContent = 'Dismiss';
     });
   };
