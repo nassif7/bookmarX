@@ -9,8 +9,6 @@ import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
-import OnboardingSyncModal from './components/OnboardingSyncModal';
-import TourGuide from './components/TourGuide';
 
 const DEFAULT_ACCENT = '#1d9bf0';
 
@@ -25,19 +23,14 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncCount, setSyncCount] = useState(0);
-  const [onboardingDone, setOnboardingDone] = useState(false);
-  const [showCustomizeNudge, setShowCustomizeNudge] = useState(false);
   const [ready, setReady] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const syncTabIdRef = useRef<number | null>(null);
-  const onboardingDoneRef = useRef(false);
   const [showCollections, setShowCollections] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [detailBookmark, setDetailBookmark] = useState<Bookmark | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [, setLastSynced] = useState<Date | null>(null);
-  const [runTour, setRunTour] = useState(false);
+  const syncTabIdRef = useRef<number | null>(null);
   const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const addToast = useCallback((message: string, type: ToastItem['type'] = 'success') => {
@@ -74,83 +67,26 @@ export default function App() {
   // Init on mount
   useEffect(() => {
     (async () => {
-      const { appSettings } = await chrome.storage.local.get('appSettings');
-      const s: AppSettings = appSettings ?? { theme: 'system', accent: DEFAULT_ACCENT };
-      setSettings(s);
-      applyTheme(s.theme);
-      applyAccent(s.accent);
-
-      const { onboardingComplete } = await chrome.storage.local.get('onboardingComplete');
-      if (onboardingComplete) {
+      try {
+        const { appSettings } = await chrome.storage.local.get('appSettings');
+        const s: AppSettings = appSettings ?? { theme: 'system', accent: DEFAULT_ACCENT };
+        setSettings(s);
+        applyTheme(s.theme);
+        applyAccent(s.accent);
         await loadData();
-        setOnboardingDone(true);
-        onboardingDoneRef.current = true;
-      } else {
-        const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
-        if (typeof onboardingSyncTabId === 'number') {
-          try {
-            await chrome.tabs.get(onboardingSyncTabId);
-            syncTabIdRef.current = onboardingSyncTabId;
-            setIsSyncing(true);
-            setSyncCount(0);
-            syncPollRef.current = setInterval(async () => {
-              const r = await chrome.storage.local.get('bookmarks');
-              setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
-            }, 1000);
-          } catch {
-            await chrome.storage.local.remove('onboardingSyncTabId');
-            await chrome.storage.local.set({ onboardingComplete: true });
-            await loadData();
-            setOnboardingDone(true);
-            onboardingDoneRef.current = true;
-          }
-        } else {
-          await chrome.storage.local.set({ pendingAutoScroll: true });
-          const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true });
-          if (tab.id !== undefined) {
-            syncTabIdRef.current = tab.id;
-            await chrome.storage.local.set({ onboardingSyncTabId: tab.id });
-          }
-          setIsSyncing(true);
-          setSyncCount(0);
-          syncPollRef.current = setInterval(async () => {
-            const r = await chrome.storage.local.get('bookmarks');
-            setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
-          }, 1000);
-        }
+      } catch {
+        // background not ready yet — panel still shows (empty state)
       }
       setReady(true);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Onboarding sync complete
-  useEffect(() => {
-    const handler = (msg: { action: string }) => {
-      if (msg.action !== 'ONBOARDING_COMPLETE') return;
-      if (syncPollRef.current) clearInterval(syncPollRef.current);
-      syncTabIdRef.current = null;
-      setIsSyncing(false);
-      setLastSynced(new Date());
-      loadData().then(async () => {
-        onboardingDoneRef.current = true;
-        setOnboardingDone(true);
-        setShowCustomizeNudge(true);
-        const { tourSeen } = await chrome.storage.local.get('tourSeen');
-        if (!tourSeen) setRunTour(true);
-      });
-    };
-    chrome.runtime.onMessage.addListener(handler);
-    return () => chrome.runtime.onMessage.removeListener(handler);
-  }, [loadData]);
-
-  // Regular re-sync complete
+  // Sync complete
   useEffect(() => {
     const handler = (msg: { action: string; data?: { stoppedEarly?: boolean } }) => {
       if (msg.action !== 'SCROLL_COMPLETE') return;
-      if (!onboardingDoneRef.current) return;
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
-      setLastSynced(new Date());
       loadData().then(() => {
         const label = msg.data?.stoppedEarly
           ? 'Caught up — only new bookmarks fetched'
@@ -173,7 +109,6 @@ export default function App() {
 
   const startSync = async () => {
     if (isSyncing) return;
-    // Set flags before creating the tab so hint.ts reads them in time
     await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
     const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
     if (!tab?.id) {
@@ -199,13 +134,7 @@ export default function App() {
 
     if (tabId !== null) {
       chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
-      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive']);
-      if (!onboardingDoneRef.current) {
-        await chrome.storage.local.set({ onboardingComplete: true });
-        onboardingDoneRef.current = true;
-        setOnboardingDone(true);
-        setShowCustomizeNudge(true);
-      }
+      await chrome.storage.local.remove(['syncOverlayActive']);
       setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
       return;
     }
@@ -315,31 +244,10 @@ export default function App() {
   if (!ready) return null;
 
   const filtered = getFilteredBookmarks();
-  // Keep tags available for potential future use in modals
   void tags;
 
   return (
     <div className="h-screen w-full bg-bg-base text-text-primary overflow-hidden flex flex-col">
-      {!onboardingDone && isSyncing && (
-        <OnboardingSyncModal count={syncCount} onCancel={stopSync} />
-      )}
-      {showCustomizeNudge && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-bg-hover border-b border-border-x text-xs text-text-muted flex-shrink-0">
-          <span className="flex-1">Sync complete — create collections to organize your bookmarks.</span>
-          <button
-            className="text-text-primary font-medium hover:underline flex-shrink-0"
-            onClick={() => { setShowCustomizeNudge(false); setShowCollections(true); }}
-          >
-            Manage →
-          </button>
-          <button
-            className="text-text-muted hover:text-text-primary text-base leading-none flex-shrink-0"
-            onClick={() => setShowCustomizeNudge(false)}
-          >
-            ×
-          </button>
-        </div>
-      )}
       <div className="flex-1 min-h-0">
         <ResponsiveShell
           bookmarks={filtered}
@@ -365,7 +273,7 @@ export default function App() {
           onDeleteCategory={(cat) => deleteCategory(cat.id)}
         />
       </div>
-      {isSyncing && onboardingDone && (
+      {isSyncing && (
         <SyncOverlay count={syncCount} onStop={stopSync} />
       )}
       {showSettings && (
@@ -410,10 +318,6 @@ export default function App() {
         />
       )}
       <ToastContainer toasts={toasts} />
-      <TourGuide
-        run={runTour}
-        onFinish={() => { setRunTour(false); chrome.storage.local.set({ tourSeen: true }); }}
-      />
     </div>
   );
 }

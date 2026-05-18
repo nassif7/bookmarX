@@ -64,7 +64,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
     (async () => {
       await chrome.storage.local.set({ pendingAutoScroll: true, isOnboardingSync: true });
-      const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks' });
+      const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true });
       if (tab.id !== undefined) {
         await chrome.storage.local.set({ onboardingSyncTabId: tab.id });
       }
@@ -90,14 +90,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       const { onboardingSyncTabId, syncOverlayActive } = await chrome.storage.local.get(['onboardingSyncTabId', 'syncOverlayActive']);
       if (typeof onboardingSyncTabId === 'number') {
-        // Onboarding sync finished
+        // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open bookmarX →"
         await chrome.storage.local.set({ onboardingComplete: true });
         await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
         chrome.tabs.sendMessage(onboardingSyncTabId, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
-        chrome.runtime.sendMessage({ action: 'ONBOARDING_COMPLETE' }).catch(() => {});
-        if (tabId !== undefined) {
-          setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 2500);
-        }
       } else if (syncOverlayActive) {
         // Regular sync with overlay finished
         await chrome.storage.local.remove(['syncOverlayActive', 'returnTabId']);
@@ -111,6 +107,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 1800);
         }
       }
+      sendResponse({ success: true });
+    })();
+    return true;
+  }
+
+  if (message.action === 'CANCEL_ONBOARDING_SYNC') {
+    const tabId = _sender.tab?.id;
+    (async () => {
+      if (tabId !== undefined) {
+        chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+      }
+      await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: [] });
+      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete']);
       sendResponse({ success: true });
     })();
     return true;

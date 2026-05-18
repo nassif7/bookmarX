@@ -4,6 +4,8 @@
   const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
   if (!isOnboardingSync && !syncOverlayActive) return;
 
+  const isOnboarding = !!isOnboardingSync;
+
   if (document.readyState === 'loading') {
     await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
   }
@@ -21,8 +23,8 @@
   const backdrop = document.createElement('div');
   Object.assign(backdrop.style, {
     position: 'fixed', inset: '0',
-    background: 'rgba(0,0,0,0.6)',
-    backdropFilter: 'blur(4px)',
+    background: 'rgba(0,0,0,0.55)',
+    backdropFilter: 'blur(8px)',
     zIndex: '2147483646',
     cursor: 'not-allowed',
   });
@@ -41,19 +43,19 @@
     clearInterval(poll);
   };
 
-  // ── Card (sibling of backdrop) ────────────────────────
+  // ── Card ─────────────────────────────────────────────
   const card = document.createElement('div');
   Object.assign(card.style, {
     position: 'fixed', top: '50%', left: '50%',
     transform: 'translate(-50%, -50%)',
     width: '380px',
-    background: '#16181c',
+    background: '#000000',
     border: '1px solid #2f3336',
     borderRadius: '24px',
     padding: '32px 28px',
     zIndex: '2147483647',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
+    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    boxShadow: '0 24px 64px rgba(0,0,0,0.8)',
     display: 'flex', flexDirection: 'column', alignItems: 'center',
     gap: '20px',
     animation: 'bx-fadein 0.3s ease',
@@ -80,14 +82,12 @@
     border: '3px solid #2f3336', borderTopColor: '#1d9bf0',
     borderRadius: '50%', animation: 'bx-spin-cw 0.75s linear infinite',
   });
-
   const ring2 = document.createElement('div');
   Object.assign(ring2.style, {
     position: 'absolute', inset: '8px',
     border: '2px solid transparent', borderTopColor: 'rgba(29,155,240,0.4)',
     borderRadius: '50%', animation: 'bx-spin-ccw 1.2s linear infinite',
   });
-
   spinnerWrap.append(ring1, ring2);
 
   // Status text
@@ -104,10 +104,7 @@
 
   const hintEl = document.createElement('p');
   hintEl.textContent = 'This may take a while depending on the number of your bookmarks';
-  Object.assign(hintEl.style, {
-    margin: '0', fontSize: '12px', fontWeight: '500',
-    color: '#71767b', lineHeight: '1.5', maxWidth: '280px',
-  });
+  Object.assign(hintEl.style, { margin: '0', fontSize: '12px', fontWeight: '500', color: '#71767b', lineHeight: '1.5' });
 
   statusWrap.append(titleEl, countEl, hintEl);
 
@@ -116,22 +113,39 @@
   Object.assign(divider.style, { width: '100%', borderTop: '1px solid #2f3336' });
 
   // Cancel button
-  const dismiss = document.createElement('button');
-  dismiss.textContent = 'Cancel sync';
-  Object.assign(dismiss.style, {
+  let isDone = false;
+  const cancelBtn = document.createElement('button');
+  cancelBtn.textContent = 'Cancel sync';
+  Object.assign(cancelBtn.style, {
     background: 'none', border: '1px solid #2f3336',
     borderRadius: '50px', padding: '8px 20px',
     fontSize: '13px', fontWeight: '600', color: '#71767b',
     cursor: 'pointer', transition: 'color 0.15s, border-color 0.15s',
   });
-  dismiss.addEventListener('mouseover', () => { dismiss.style.color = '#ef4444'; dismiss.style.borderColor = '#ef4444'; });
-  dismiss.addEventListener('mouseout',  () => { dismiss.style.color = '#71767b'; dismiss.style.borderColor = '#2f3336'; });
-  dismiss.addEventListener('click', () => {
-    cleanup();
-    chrome.runtime.sendMessage({ action: 'CANCEL_SYNC' }).catch(() => {});
+  cancelBtn.addEventListener('mouseover', () => {
+    cancelBtn.style.color = isDone ? '#e7e9ea' : '#ef4444';
+    cancelBtn.style.borderColor = isDone ? '#555' : '#ef4444';
+  });
+  cancelBtn.addEventListener('mouseout', () => {
+    cancelBtn.style.color = '#71767b';
+    cancelBtn.style.borderColor = '#2f3336';
+  });
+  cancelBtn.addEventListener('click', () => {
+    if (isDone) {
+      // Sync already complete — just dismiss, bookmarks are kept
+      cleanup();
+    } else {
+      // Cancel during sync — stop crawl, discard partial bookmarks
+      cleanup();
+      if (isOnboarding) {
+        chrome.runtime.sendMessage({ action: 'CANCEL_ONBOARDING_SYNC' }).catch(() => {});
+      } else {
+        chrome.runtime.sendMessage({ action: 'CANCEL_SYNC' }).catch(() => {});
+      }
+    }
   });
 
-  card.append(logo, spinnerWrap, statusWrap, divider, dismiss);
+  card.append(logo, spinnerWrap, statusWrap, divider, cancelBtn);
   document.body.appendChild(backdrop);
   document.body.appendChild(card);
 
@@ -139,11 +153,12 @@
   const poll = setInterval(async () => {
     const { bookmarks } = await chrome.storage.local.get('bookmarks');
     const n = (bookmarks as unknown[] ?? []).length;
-    countEl.textContent = n > 0 ? `${n} bookmark${n !== 1 ? 's' : ''} captured so far` : 'Scanning…';
+    countEl.textContent = n > 0 ? `${n} bookmark${n !== 1 ? 's' : ''} found so far` : 'Scanning…';
   }, 1000);
 
-  // ── Show success state then clean up ─────────────────
+  // ── Done state ───────────────────────────────────────
   const showDone = () => {
+    isDone = true;
     clearInterval(poll);
     backdrop.remove();
     document.removeEventListener('wheel',     preventScroll, true);
@@ -158,19 +173,16 @@
         background: 'rgba(16,185,129,0.12)',
         border: '2px solid #10b981', borderRadius: '50%',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: '22px', color: '#10b981',
+        fontSize: '22px',
       });
       spinnerWrap.textContent = '✓';
+      (spinnerWrap as HTMLElement).style.color = '#10b981';
 
       titleEl.textContent = `${n} bookmark${n !== 1 ? 's' : ''} synced!`;
       titleEl.style.color = '#10b981';
       countEl.style.display = 'none';
       hintEl.style.display = 'none';
-      divider.remove();
-      dismiss.remove();
 
-      // Replace cancel with an explicit "Open bookmarX" button so the panel
-      // opens from a real user gesture (Chrome blocks sidePanel.open otherwise)
       const openBtn = document.createElement('button');
       openBtn.textContent = 'Open bookmarX →';
       Object.assign(openBtn.style, {
@@ -178,6 +190,7 @@
         borderRadius: '50px', padding: '10px 24px',
         fontSize: '14px', fontWeight: '700', color: '#0f1419',
         cursor: 'pointer', transition: 'opacity 0.15s',
+        width: '100%',
       });
       openBtn.addEventListener('mouseover', () => { openBtn.style.opacity = '0.85'; });
       openBtn.addEventListener('mouseout',  () => { openBtn.style.opacity = '1'; });
@@ -185,17 +198,21 @@
         card.remove();
         chrome.runtime.sendMessage({ action: 'OPEN_SIDE_PANEL' }).catch(() => {});
       });
-      card.appendChild(openBtn);
+
+      // Insert open button before the divider
+      card.insertBefore(openBtn, divider);
+
+      // Update cancel to just "Dismiss"
+      cancelBtn.textContent = 'Dismiss';
     });
   };
 
-  // ── Message listeners ─────────────────────────────────
+  // ── Message listener ──────────────────────────────────
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.action === 'ONBOARDING_COMPLETE' || msg.action === 'REGULAR_SYNC_COMPLETE') {
       showDone();
     }
     if (msg.action === 'STOP_SCROLL') {
-      // Cancelled from the side panel — just disappear
       cleanup();
     }
   });
