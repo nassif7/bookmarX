@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { EventData, Joyride, STATUS, Step, TooltipRenderProps } from 'react-joyride';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+import { Joyride as JoyrideRaw, STATUS } from 'react-joyride';
+import type { EventData, TooltipRenderProps } from 'react-joyride';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const Joyride = JoyrideRaw as any;
 
-const STEPS: Step[] = [
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const STEPS: any[] = [
   {
     target: '[data-tour="search"]',
     title: 'Search',
@@ -50,6 +55,13 @@ const STEPS: Step[] = [
     content: 'Add keywords when creating a collection — bookmarks get sorted in automatically on every sync.',
     disableBeacon: true,
     placement: 'right',
+  },
+  {
+    target: 'body',
+    title: 'Resize the panel',
+    content: 'Drag the left edge of the panel to make it wider or narrower.',
+    disableBeacon: true,
+    placement: 'center',
   },
 ];
 
@@ -104,7 +116,7 @@ interface Props {
 }
 
 export default function TourGuide({ run, onFinish }: Props) {
-  const [steps, setSteps] = useState<Step[]>([]);
+  const [steps, setSteps] = useState<any[]>([]);
 
   // Snapshot which targets exist in the DOM the moment the tour is triggered
   useEffect(() => {
@@ -129,14 +141,12 @@ export default function TourGuide({ run, onFinish }: Props) {
       disableScrolling
       tooltipComponent={Tooltip}
       callback={handleCallback}
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       styles={{
-        options: {
-          zIndex: 9999,
-          arrowColor: 'transparent',
-        },
+        options: { zIndex: 9999, arrowColor: 'transparent' },
         overlay: { backgroundColor: 'rgba(0,0,0,0.45)' },
         spotlight: { borderRadius: 12 },
-      }}
+      } as any}
     />
   );
 }

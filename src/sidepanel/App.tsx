@@ -9,6 +9,7 @@ import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
+import TourGuide from './components/TourGuide';
 
 const DEFAULT_ACCENT = '#1d9bf0';
 
@@ -24,6 +25,7 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncCount, setSyncCount] = useState(0);
   const [ready, setReady] = useState(false);
+  const [runTour, setRunTour] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showCollections, setShowCollections] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -74,6 +76,8 @@ export default function App() {
         applyTheme(s.theme);
         applyAccent(s.accent);
         await loadData();
+        const { tourSeen } = await chrome.storage.local.get('tourSeen');
+        if (!tourSeen) setTimeout(() => setRunTour(true), 800);
       } catch {
         // background not ready yet — panel still shows (empty state)
       }
@@ -318,6 +322,10 @@ export default function App() {
         />
       )}
       <ToastContainer toasts={toasts} />
+      <TourGuide
+        run={runTour}
+        onFinish={() => { setRunTour(false); chrome.storage.local.set({ tourSeen: true }); }}
+      />
     </div>
   );
 }
