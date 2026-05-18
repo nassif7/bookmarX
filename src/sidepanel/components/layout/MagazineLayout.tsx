@@ -1,155 +1,259 @@
-import { Search, RefreshCw, Download, SlidersHorizontal, Plus, Settings } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { useState } from 'react';
+import {
+  Search, SlidersHorizontal, RefreshCw, Download, Plus, Settings,
+  Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown,
+} from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
 import type { Bookmark, Category } from '../../../types';
 
-const COLLECTION_COLORS: Record<string, string> = {
-  default: '#1d9bf0',
-  Tech: '#1d9bf0',
-  'AI & ML': '#7c3aed',
-  Design: '#ec4899',
-  Business: '#f59e0b',
-  Finance: '#10b981',
-  Science: '#0ea5e9',
-  Health: '#ef4444',
-  News: '#6b7280',
-};
+// width thresholds (this component only renders at width >= 640)
+// 640–767  → tablet: no sidebar, 2-col grid, button text visible
+// 768–1023 → desktop-sm: sidebar, 2-col grid
+// 1024+    → desktop: sidebar, 3-col grid
+
+const MEDIA_FILTERS = [
+  { value: '',       label: 'All',     icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+  { value: 'photo',  label: 'Photos',  icon: <Image className="w-3.5 h-3.5" /> },
+  { value: 'video',  label: 'Videos',  icon: <PlayCircle className="w-3.5 h-3.5" /> },
+  { value: 'thread', label: 'Threads', icon: <AlignLeft className="w-3.5 h-3.5" /> },
+];
 
 interface Props {
   bookmarks: Bookmark[];
   categories: Category[];
   activeCategory: string;
   searchQuery: string;
+  typeFilter: string;
   isSyncing: boolean;
+  width: number;
   onSearch: (q: string) => void;
   onCategoryChange: (id: string) => void;
+  onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
   onSettings: () => void;
+  onEditCategory?: (cat: Category) => void;
 }
 
 export default function MagazineLayout({
-  bookmarks, categories, activeCategory, searchQuery, isSyncing,
-  onSearch, onCategoryChange, onSync, onExport, onBookmarkClick,
-  onManageCollections, onSettings,
+  bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
+  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onBookmarkClick,
+  onManageCollections, onSettings, onEditCategory,
 }: Props) {
-  const totalCount = bookmarks.length;
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const showSidebar = width >= 768;
+  const columns    = width >= 1024 ? 3 : 2;
 
   return (
-    <div className="flex h-full bg-bg-base overflow-hidden">
-      {/* Sidebar */}
-      <div className="w-[200px] flex-shrink-0 border-r border-border-x flex flex-col">
-        <div className="p-4 border-b border-border-x">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-text-primary font-bold text-base">Collections</span>
+    <div className="flex h-full bg-bg-base overflow-hidden" onClick={() => setExportOpen(false)}>
+
+      {/* ── Sidebar (768+) ── */}
+      {showSidebar && (
+        <div className="w-[200px] flex-shrink-0 border-r border-border-x flex flex-col overflow-hidden">
+          <div className="px-4 pt-4 pb-3 border-b border-border-x flex-shrink-0">
+            <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wider mb-3">Collections</p>
             <button
+              className="w-full flex items-center justify-center gap-2 bg-text-primary text-bg-base py-2.5 rounded-xl font-semibold text-[13px] hover:opacity-80 transition-opacity"
+              onClick={onManageCollections}
+            >
+              <Plus className="w-4 h-4" />
+              New Collection
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto py-2">
+            <SidebarItem label="All Bookmarks" count={bookmarks.length} active={activeCategory === ''} color="#1d9bf0"
+              onClick={() => onCategoryChange('')} />
+            {categories.map(cat => (
+              <SidebarItem
+                key={cat.id}
+                label={cat.name}
+                count={bookmarks.filter(b => b.categoryId === cat.id).length}
+                active={activeCategory === cat.id}
+                color={cat.color ?? '#1d9bf0'}
+                onClick={() => onCategoryChange(cat.id)}
+                onEdit={onEditCategory ? () => onEditCategory(cat) : undefined}
+              />
+            ))}
+          </div>
+
+          <div className="p-3 border-t border-border-x flex-shrink-0">
+            <button
+              className="p-2 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
               onClick={onSettings}
-              className="text-text-muted hover:text-text-primary transition-colors"
             >
               <Settings className="w-4 h-4" />
             </button>
           </div>
-          <Button size="sm" className="w-full" onClick={onManageCollections}>
-            <Plus className="w-3.5 h-3.5" />
-            New Collection
-          </Button>
         </div>
-        <ScrollArea className="flex-1">
-          <div className="p-2">
-            <button
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm transition-colors ${
-                activeCategory === ''
-                  ? 'bg-bg-hover text-text-primary'
-                  : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
-              }`}
-              onClick={() => onCategoryChange('')}
-            >
-              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: '#1d9bf0' }} />
-              <span className="flex-1 text-left truncate">All Bookmarks</span>
-              <span className="text-xs text-text-muted">{totalCount}</span>
-            </button>
-            {categories.map(cat => {
-              const count = bookmarks.filter(b => b.categoryId === cat.id).length;
-              const color = cat.color ?? COLLECTION_COLORS[cat.name] ?? COLLECTION_COLORS.default;
-              return (
-                <button
-                  key={cat.id}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm transition-colors ${
-                    activeCategory === cat.id
-                      ? 'bg-bg-hover text-text-primary'
-                      : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
-                  }`}
-                  onClick={() => onCategoryChange(cat.id)}
-                >
-                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                  <span className="flex-1 text-left truncate">{cat.name}</span>
-                  <span className="text-xs text-text-muted">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </ScrollArea>
-      </div>
+      )}
 
-      {/* Main area */}
+      {/* ── Main ── */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Toolbar */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border-x">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-            <Input
-              className="pl-9 h-8 text-sm"
-              placeholder="Search bookmarks..."
-              value={searchQuery}
-              onChange={e => onSearch(e.target.value)}
-            />
-          </div>
-          <Button variant="outline" size="sm" className="gap-1.5 h-8">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Filters
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={onSync} disabled={isSyncing}>
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            Sync
-          </Button>
-          <Button size="sm" className="gap-1.5 h-8" onClick={onExport}>
-            <Download className="w-3.5 h-3.5" />
-            Export
-          </Button>
-        </div>
+        <div
+          className="flex-shrink-0 z-10 backdrop-blur-md border-b border-border-x"
+          style={{ background: 'var(--bg-blur)' }}
+        >
+          {/* Row 1: search + actions */}
+          <div className="flex items-center gap-2 px-4 py-3">
+            {/* Collection dropdown — only when no sidebar */}
+            {!showSidebar && (
+              <div className="relative flex-shrink-0">
+                <select
+                  className="h-9 pl-3 pr-8 rounded-xl border border-border-x text-[14px] text-text-primary appearance-none outline-none focus:border-x-blue transition-colors cursor-pointer max-w-[140px]"
+                  style={{ background: 'var(--bg-input)' }}
+                  value={activeCategory}
+                  onChange={e => onCategoryChange(e.target.value)}
+                >
+                  <option value="">All</option>
+                  {categories.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
+              </div>
+            )}
 
-        {/* Count row */}
-        <div className="px-4 py-2 text-text-muted text-xs border-b border-border-x">
-          {bookmarks.length} bookmarks
-        </div>
-
-        {/* Masonry grid */}
-        <ScrollArea className="flex-1">
-          <div className="p-4" style={{ columns: 3, columnGap: '12px' }}>
-            {bookmarks.map(b => (
-              <BookmarkCard
-                key={b.id}
-                id={b.id}
-                avatar={b.authorAvatar}
-                displayName={b.authorName}
-                handle={b.authorHandle}
-                text={b.text}
-                tags={b.hashtags ?? []}
-                date={new Date(b.dateBookmarked).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                mediaUrls={b.media?.map(m => m.url) ?? []}
-                mediaType={b.mediaType}
-                externalUrl={b.tweetUrl}
-                compact={false}
-                onClick={() => onBookmarkClick(b.id)}
+            {/* Search */}
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+              <input
+                className="w-full h-9 pl-9 pr-3 rounded-xl text-[14px] text-text-primary placeholder-text-muted outline-none border border-border-x focus:border-x-blue transition-colors"
+                style={{ background: 'var(--bg-input)' }}
+                placeholder="Search bookmarks..."
+                value={searchQuery}
+                onChange={e => onSearch(e.target.value)}
               />
-            ))}
+            </div>
+
+            {/* Filters */}
+            <button
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors flex-shrink-0"
+              onClick={() => {}}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Filters
+            </button>
+
+            {/* Sync */}
+            <button
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border-x text-text-primary text-[13px] font-medium hover:bg-bg-hover transition-colors flex-shrink-0 disabled:opacity-40"
+              onClick={onSync}
+              disabled={isSyncing}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              Sync
+            </button>
+
+            {/* Export */}
+            <div className="relative flex-shrink-0">
+              <button
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+                onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export
+              </button>
+              {exportOpen && (
+                <div className="absolute right-0 top-full mt-1 bg-bg-card border border-border-x rounded-xl overflow-hidden shadow-xl z-20 min-w-[160px]">
+                  <button className="w-full text-left px-4 py-2.5 text-[13px] text-text-primary hover:bg-bg-hover transition-colors"
+                    onClick={() => { onExport(); setExportOpen(false); }}>Export as JSON</button>
+                  <button className="w-full text-left px-4 py-2.5 text-[13px] text-text-primary hover:bg-bg-hover transition-colors border-t border-border-x"
+                    onClick={() => setExportOpen(false)}>Export as CSV</button>
+                </div>
+              )}
+            </div>
           </div>
-        </ScrollArea>
+
+          {/* Row 2: media type — 1×4 row */}
+          <div className="flex items-center gap-2 px-4 pb-3">
+            <span className="text-text-muted text-[13px] flex-shrink-0">Media Type:</span>
+            <div className="flex gap-1.5">
+              {MEDIA_FILTERS.map(f => (
+                <button
+                  key={f.value}
+                  className={`flex items-center gap-1 px-3 py-1 rounded-full text-[13px] font-medium flex-shrink-0 transition-colors border ${
+                    typeFilter === f.value
+                      ? 'bg-text-primary text-bg-base border-text-primary'
+                      : 'border-border-x text-text-muted hover:text-text-primary hover:border-text-muted'
+                  }`}
+                  onClick={() => onTypeFilter(f.value)}
+                >
+                  {f.icon}{f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Count */}
+          <div className="px-4 pb-2.5 text-text-muted text-[13px]">
+            {bookmarks.length} bookmark{bookmarks.length !== 1 ? 's' : ''}
+          </div>
+        </div>
+
+        {/* Grid */}
+        <div className="flex-1 overflow-y-auto">
+          {bookmarks.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 px-4 text-center gap-2">
+              <p className="text-text-primary font-bold text-xl">No bookmarks</p>
+              <p className="text-text-muted text-sm">
+                {searchQuery || typeFilter ? 'Nothing matches your filters.' : 'Sync to import your X bookmarks.'}
+              </p>
+            </div>
+          ) : (
+            <div className="p-4" style={{ columns, columnGap: '12px' }}>
+              {bookmarks.map(b => (
+                <BookmarkCard
+                  key={b.id}
+                  id={b.id}
+                  avatar={b.authorAvatar}
+                  displayName={b.authorName}
+                  handle={b.authorHandle}
+                  text={b.text}
+                  tags={b.hashtags ?? []}
+                  date={new Date(b.dateBookmarked).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  mediaUrls={b.media?.map(m => m.url) ?? []}
+                  mediaType={b.mediaType}
+                  externalUrl={b.tweetUrl}
+                  onClick={() => onBookmarkClick(b.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function SidebarItem({ label, count, active, color, onClick, onEdit }: {
+  label: string; count: number; active: boolean; color: string;
+  onClick: () => void; onEdit?: () => void;
+}) {
+  return (
+    <button
+      className={`group flex items-center gap-2.5 px-3 py-2.5 text-[14px] transition-colors w-full ${
+        active
+          ? 'font-bold text-text-primary bg-bg-hover'
+          : 'font-medium text-text-muted hover:bg-bg-hover hover:text-text-primary'
+      }`}
+      onClick={onClick}
+    >
+      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+      <span className="flex-1 text-left truncate">{label}</span>
+      <span className="text-text-muted text-[12px] tabular-nums">{count}</span>
+      {onEdit && (
+        <span
+          className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-text-primary transition-all"
+          onClick={e => { e.stopPropagation(); onEdit(); }}
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </span>
+      )}
+    </button>
   );
 }

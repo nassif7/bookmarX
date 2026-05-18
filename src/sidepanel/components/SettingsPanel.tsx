@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { X, RefreshCw, FolderOpen, Download, Upload, Coffee } from 'lucide-react';
 
 const ACCENT_PRESETS = [
   { color: '#1d9bf0', label: 'Twitter Blue' },
@@ -24,99 +25,131 @@ interface Props {
   onManage: () => void;
 }
 
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 py-4 border-b border-border-x last:border-0">
+      <span className="text-text-muted text-[12px] font-medium uppercase tracking-wide">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function ActionBtn({ onClick, icon, children }: { onClick: () => void; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button
+      className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border-x text-text-primary text-[14px] hover:bg-bg-hover transition-colors text-left"
+      onClick={onClick}
+    >
+      <span className="text-text-muted">{icon}</span>
+      {children}
+    </button>
+  );
+}
+
 export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccent, onSync, onExportJson, onExportCsv, onImport, onManage }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="panel-overlay active" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="panel">
-        <div className="panel-header">
-          <span>Settings</span>
-          <button className="icon-btn" onClick={onClose}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+    <div
+      className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-bg-card border border-border-x rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border-x flex-shrink-0">
+          <span className="text-text-primary font-bold text-[15px]">Settings</span>
+          <button className="p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors" onClick={onClose}>
+            <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="panel-body">
-          <div className="panel-section">
-            <p className="panel-label">Appearance</p>
-            <div className="theme-toggle">
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 px-4">
+          {/* Appearance */}
+          <Section label="Appearance">
+            <div className="flex rounded-xl border border-border-x overflow-hidden">
               {(['light', 'system', 'dark'] as const).map(t => (
                 <button
                   key={t}
-                  className={`theme-btn${theme === t ? ' active' : ''}`}
+                  className={`flex-1 py-2 text-[14px] transition-colors ${
+                    theme === t
+                      ? 'bg-x-blue text-white font-semibold'
+                      : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'
+                  }`}
                   onClick={() => onTheme(t)}
                 >
                   {t.charAt(0).toUpperCase() + t.slice(1)}
                 </button>
               ))}
             </div>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Accent color</p>
-            <div className="accent-presets">
+          </Section>
+
+          {/* Accent color */}
+          <Section label="Accent color">
+            <div className="flex items-center gap-2 flex-wrap">
               {ACCENT_PRESETS.map(p => (
                 <button
                   key={p.color}
-                  className={`accent-swatch${accent === p.color ? ' active' : ''}`}
+                  className={`w-7 h-7 rounded-full transition-transform hover:scale-110 ${
+                    accent === p.color ? 'ring-2 ring-text-primary ring-offset-2 ring-offset-bg-card' : ''
+                  }`}
                   style={{ background: p.color }}
                   title={p.label}
                   onClick={() => onAccent(p.color)}
                 />
               ))}
-              <div className="accent-custom-wrap">
+              <div className="relative w-7 h-7">
                 <input
                   type="color"
                   title="Custom color"
                   value={accent}
                   onChange={e => onAccent(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
+                <div className="w-7 h-7 rounded-full border-2 border-dashed border-border-x flex items-center justify-center text-text-muted text-xs">
+                  +
+                </div>
               </div>
             </div>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Sync bookmarks from X</p>
-            <button className="btn btn-primary" onClick={onSync}>Sync now</button>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Collections</p>
-            <button className="btn btn-secondary" onClick={onManage}>Manage collections</button>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Export data</p>
-            <div className="btn-row">
-              <button className="btn btn-secondary" onClick={onExportJson}>JSON</button>
-              <button className="btn btn-secondary" onClick={onExportCsv}>CSV</button>
+          </Section>
+
+          {/* Sync */}
+          <Section label="Sync bookmarks from X">
+            <ActionBtn onClick={onSync} icon={<RefreshCw className="w-4 h-4" />}>Sync now</ActionBtn>
+          </Section>
+
+          {/* Collections */}
+          <Section label="Collections">
+            <ActionBtn onClick={onManage} icon={<FolderOpen className="w-4 h-4" />}>Manage collections</ActionBtn>
+          </Section>
+
+          {/* Export */}
+          <Section label="Export data">
+            <div className="flex gap-2">
+              <ActionBtn onClick={onExportJson} icon={<Download className="w-4 h-4" />}>Export JSON</ActionBtn>
+              <ActionBtn onClick={onExportCsv} icon={<Download className="w-4 h-4" />}>Export CSV</ActionBtn>
             </div>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Import data</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json"
-              style={{ display: 'none' }}
-              onChange={e => {
-                const file = e.target.files?.[0];
-                if (file) { onImport(file); e.target.value = ''; }
-              }}
-            />
-            <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}>
-              Import JSON
-            </button>
-          </div>
-          <div className="panel-section">
-            <p className="panel-label">Support bookmarX</p>
+          </Section>
+
+          {/* Import */}
+          <Section label="Import data">
+            <input ref={fileInputRef} type="file" accept=".json" className="hidden"
+              onChange={e => { const file = e.target.files?.[0]; if (file) { onImport(file); e.target.value = ''; } }} />
+            <ActionBtn onClick={() => fileInputRef.current?.click()} icon={<Upload className="w-4 h-4" />}>Import JSON</ActionBtn>
+          </Section>
+
+          {/* Support */}
+          <Section label="Support bookmarX">
             <a
-              className="btn btn-secondary"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border-x text-text-primary text-[14px] hover:bg-bg-hover transition-colors"
               href="https://ko-fi.com/nn498137"
               target="_blank"
               rel="noopener noreferrer"
             >
-              ☕ Buy me a coffee
+              <Coffee className="w-4 h-4 text-text-muted" />
+              Buy me a coffee
             </a>
-          </div>
+          </Section>
         </div>
       </div>
     </div>

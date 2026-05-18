@@ -1,68 +1,156 @@
-import { Search, RefreshCw, Download } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { useRef, useState } from 'react';
+import { Search, SlidersHorizontal, RefreshCw, Download, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import type { Bookmark, Category } from '../../../types';
+
+const MEDIA_FILTERS = [
+  { value: '',       label: 'All',     icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+  { value: 'photo',  label: 'Photos',  icon: <Image className="w-3.5 h-3.5" /> },
+  { value: 'video',  label: 'Videos',  icon: <PlayCircle className="w-3.5 h-3.5" /> },
+  { value: 'thread', label: 'Threads', icon: <AlignLeft className="w-3.5 h-3.5" /> },
+];
 
 interface Props {
   bookmarks: Bookmark[];
   categories: Category[];
   activeCategory: string;
   searchQuery: string;
+  typeFilter: string;
   isSyncing: boolean;
+  width: number;
   onSearch: (q: string) => void;
   onCategoryChange: (id: string) => void;
+  onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
   onBookmarkClick: (id: string) => void;
+  onManageCollections: () => void;
+  onSettings: () => void;
 }
 
 export default function CompactLayout({
-  bookmarks, categories, activeCategory, searchQuery, isSyncing,
-  onSearch, onCategoryChange, onSync, onExport, onBookmarkClick,
+  bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
+  onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onBookmarkClick,
 }: Props) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  // sub-breakpoint: < 380 = xs (1-col filters, icon-only header)
+  const isXs = width < 380;
+
   return (
     <div className="flex flex-col h-full bg-bg-base">
-      {/* Search */}
-      <div className="p-3 border-b border-border-x">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-          <Input
-            className="pl-9"
-            placeholder="Search bookmarks..."
-            value={searchQuery}
-            onChange={e => onSearch(e.target.value)}
-          />
+      {/* Sticky header */}
+      <div
+        className="flex-shrink-0 z-10 backdrop-blur-md border-b border-border-x"
+        style={{ background: 'var(--bg-blur)' }}
+      >
+        {/* Search */}
+        <div className="px-3 pt-3 pb-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+            <input
+              className="w-full h-9 pl-9 pr-3 rounded-xl text-[14px] text-text-primary placeholder-text-muted outline-none border border-border-x focus:border-x-blue transition-colors"
+              style={{ background: 'var(--bg-input)' }}
+              placeholder="Search bookmarks..."
+              value={searchQuery}
+              onChange={e => onSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Collection dropdown */}
+        <div className="px-3 pb-2">
+          <div className="relative">
+            <select
+              className="w-full h-9 pl-3 pr-8 rounded-xl border border-border-x text-[14px] text-text-primary appearance-none outline-none focus:border-x-blue transition-colors cursor-pointer"
+              style={{ background: 'var(--bg-input)' }}
+              value={activeCategory}
+              onChange={e => onCategoryChange(e.target.value)}
+            >
+              <option value="">All Bookmarks ({bookmarks.length})</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+          </div>
+        </div>
+
+        {/* Action buttons — icon-only in compact */}
+        <div className="flex items-center gap-2 px-3 pb-2">
+          <button
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+            onClick={() => {}}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            {!isXs && 'Filters'}
+          </button>
+          <button
+            className="flex items-center justify-center px-3 py-2 rounded-xl border border-border-x text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-40"
+            onClick={onSync}
+            disabled={isSyncing}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+          </button>
+          <div className="relative">
+            <button
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+              onClick={e => { e.stopPropagation(); setExportOpen(o => !o); }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              {!isXs && 'Export'}
+            </button>
+            {exportOpen && (
+              <div className="absolute left-0 top-full mt-1 bg-bg-card border border-border-x rounded-xl overflow-hidden shadow-xl z-20 min-w-[160px]">
+                <button className="w-full text-left px-4 py-2.5 text-[13px] text-text-primary hover:bg-bg-hover transition-colors"
+                  onClick={() => { onExport(); setExportOpen(false); }}>
+                  Export as JSON
+                </button>
+                <button className="w-full text-left px-4 py-2.5 text-[13px] text-text-primary hover:bg-bg-hover transition-colors border-t border-border-x"
+                  onClick={() => setExportOpen(false)}>
+                  Export as CSV
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Media type filter — 1-col at xs, 2x2 grid above 380px */}
+        <div className="px-3 pb-2">
+          <div className={`grid gap-1.5 ${isXs ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {MEDIA_FILTERS.map(f => (
+              <button
+                key={f.value}
+                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-colors border ${
+                  typeFilter === f.value
+                    ? 'bg-text-primary text-bg-base border-text-primary'
+                    : 'border-border-x text-text-muted hover:text-text-primary hover:border-text-muted'
+                }`}
+                onClick={() => onTypeFilter(f.value)}
+              >
+                {f.icon}{f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Count */}
+        <div className="px-3 pb-2.5 text-text-muted text-[12px]">
+          {bookmarks.length} bookmark{bookmarks.length !== 1 ? 's' : ''}
         </div>
       </div>
 
-      {/* Collection dropdown + actions */}
-      <div className="flex gap-2 p-3 border-b border-border-x">
-        <select
-          className="flex-1 h-9 rounded-full border border-border-x bg-bg-card text-text-primary text-sm px-3 focus:outline-none focus:border-x-blue"
-          value={activeCategory}
-          onChange={e => onCategoryChange(e.target.value)}
-        >
-          <option value="">All Bookmarks ({bookmarks.length})</option>
-          {categories.map(c => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-        <Button variant="outline" size="icon" onClick={onSync} disabled={isSyncing}>
-          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-        </Button>
-        <Button variant="outline" size="icon" onClick={onExport}>
-          <Download className="w-4 h-4" />
-        </Button>
-      </div>
-
-      {/* Count */}
-      <div className="px-4 py-2 text-text-muted text-xs">{bookmarks.length} bookmarks</div>
-
-      {/* List */}
-      <ScrollArea className="flex-1">
-        {bookmarks.map(b => (
+      {/* Feed — always 1 column */}
+      <div ref={feedRef} className="flex-1 overflow-y-auto px-3 pt-3" onClick={() => setExportOpen(false)}>
+        {bookmarks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center gap-2">
+            <p className="text-text-primary font-bold text-xl">No bookmarks</p>
+            <p className="text-text-muted text-sm">
+              {searchQuery || typeFilter ? 'Nothing matches your filters.' : 'Sync to import your X bookmarks.'}
+            </p>
+          </div>
+        ) : bookmarks.map(b => (
           <BookmarkCard
             key={b.id}
             id={b.id}
@@ -75,11 +163,10 @@ export default function CompactLayout({
             mediaUrls={b.media?.map(m => m.url) ?? []}
             mediaType={b.mediaType}
             externalUrl={b.tweetUrl}
-            compact={true}
             onClick={() => onBookmarkClick(b.id)}
           />
         ))}
-      </ScrollArea>
+      </div>
     </div>
   );
 }

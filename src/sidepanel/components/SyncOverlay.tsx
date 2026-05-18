@@ -1,3 +1,5 @@
+import { Square } from 'lucide-react';
+
 interface Props {
   count: number;
   onStop: () => void;
@@ -6,52 +8,30 @@ interface Props {
 
 export default function SyncOverlay({ count, onStop, isOnboarding }: Props) {
   return (
-    <div className="sync-overlay active">
-      <div className="sync-card">
-        <div className="sync-card-top">
-          <div className="sync-spinner-lg" />
-          <div className="sync-card-text">
-            <span className="sync-card-title">
-              {isOnboarding ? 'Importing your bookmarks' : 'Syncing bookmarks'}
-            </span>
-            <span className="sync-card-count">
-              {count > 0
-                ? `${count} bookmark${count !== 1 ? 's' : ''} captured so far`
-                : isOnboarding ? 'Opening x.com/bookmarks…' : 'Starting…'}
-            </span>
-          </div>
-          <button className="sync-stop-btn" onClick={onStop}>Stop</button>
+    <div className="absolute bottom-4 left-4 right-4 bg-bg-card border border-border-x rounded-2xl p-4 z-40 shadow-xl flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <div className="w-5 h-5 border-2 border-border-x border-t-x-blue rounded-full animate-spin flex-shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-text-primary text-[14px] font-semibold">
+            {isOnboarding ? 'Importing your bookmarks' : 'Syncing bookmarks'}
+          </p>
+          <p className="text-text-muted text-[13px]">
+            {count > 0
+              ? `${count} bookmark${count !== 1 ? 's' : ''} captured`
+              : isOnboarding ? 'Opening x.com/bookmarks…' : 'Starting…'}
+          </p>
         </div>
-        <div className="sync-hints">
-          {isOnboarding ? (<>
-            <div className="sync-hint">
-              <span className="sync-hint-num">1</span>
-              We opened <strong>x.com/i/bookmarks</strong> for you and are syncing automatically
-            </div>
-            <div className="sync-hint">
-              <span className="sync-hint-num">2</span>
-              This may take a minute if you have many bookmarks
-            </div>
-            <div className="sync-hint">
-              <span className="sync-hint-num">3</span>
-              Once done, the tab closes and your bookmarks appear here, sorted
-            </div>
-          </>) : (<>
-            <div className="sync-hint">
-              <span className="sync-hint-num">1</span>
-              Make sure you are on <strong>x.com/i/bookmarks</strong>
-            </div>
-            <div className="sync-hint">
-              <span className="sync-hint-num">2</span>
-              If nothing is captured after a few seconds, <strong>refresh x.com</strong> and try again
-            </div>
-            <div className="sync-hint">
-              <span className="sync-hint-num">3</span>
-              Sync stops automatically once it reaches already-saved bookmarks
-            </div>
-          </>)}
-        </div>
+        <button
+          className="flex items-center gap-1 px-3 py-1.5 rounded-full border border-border-x text-text-muted text-[13px] hover:text-red-500 hover:border-red-500 transition-colors flex-shrink-0"
+          onClick={onStop}
+        >
+          <Square className="w-3 h-3 fill-current" />
+          Stop
+        </button>
       </div>
+      {isOnboarding && (
+        <p className="text-text-muted text-[12px] pl-8">We'll close that tab when done</p>
+      )}
     </div>
   );
 }

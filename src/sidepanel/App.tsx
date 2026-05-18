@@ -56,9 +56,9 @@ export default function App() {
 
   const applyTheme = useCallback((theme: string) => {
     const root = document.documentElement;
-    if (theme === 'dark') root.setAttribute('data-theme', 'dark');
-    else if (theme === 'light') root.setAttribute('data-theme', 'light');
-    else root.removeAttribute('data-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+    root.classList.toggle('dark', isDark);
   }, []);
 
   const applyAccent = useCallback((color: string) => {
@@ -393,9 +393,11 @@ export default function App() {
           categories={categories}
           activeCategory={activeCategory}
           searchQuery={searchQuery}
+          typeFilter={typeFilter}
           isSyncing={isSyncing}
           onSearch={setSearchQuery}
           onCategoryChange={(cat) => { setActiveCategory(cat); setTagFilter(''); }}
+          onTypeFilter={setTypeFilter}
           onSync={startSync}
           onExport={() => exportBookmarks('json')}
           onBookmarkClick={(id) => {
@@ -404,6 +406,7 @@ export default function App() {
           }}
           onManageCollections={() => setShowCollections(true)}
           onSettings={() => setShowSettings(true)}
+          onEditCategory={openCategoryModal}
         />
       </div>
       {isSyncing && onboardingDone && (

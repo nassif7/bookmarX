@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ExternalLink, Copy, Check, X, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import type { Bookmark, Category, Tag } from '../../types';
 import { getInitials, stringToColor } from '../lib/utils';
 import CategoryModal from './CategoryModal';
@@ -13,9 +14,32 @@ interface Props {
   onCreateCategory: (data: { name: string; color: string; keywords: string[] }) => Promise<Category>;
 }
 
+function Avatar({ src, name, handle }: { src?: string; name: string; handle: string }) {
+  const [failed, setFailed] = useState(false);
+  const initials = getInitials(name);
+  const color = stringToColor(handle || name);
+
+  if (!src || failed) {
+    return (
+      <div
+        className="flex items-center justify-center rounded-full text-white text-sm font-bold flex-shrink-0"
+        style={{ background: color, width: 44, height: 44 }}
+      >
+        {initials}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src} alt={name}
+      className="rounded-full flex-shrink-0 object-cover"
+      style={{ width: 44, height: 44 }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function BookmarkDetailModal({ bookmark: b, categories, tags, onClose, onAssignCategory, onCreateCategory }: Props) {
-  const avatarColor = stringToColor(b.authorHandle || b.authorName || '');
-  const initials = getInitials(b.authorName);
   const bookmarkTags = (b.tagIds ?? [])
     .map(tid => tags.find(t => t.id === tid))
     .filter((t): t is Tag => !!t);
@@ -25,19 +49,13 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
   const [showAddModal, setShowAddModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const copyUrl = () => {
-    navigator.clipboard.writeText(b.tweetUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-        setSearch('');
+        setDropdownOpen(false); setSearch('');
       }
     };
     document.addEventListener('mousedown', handler);
@@ -48,19 +66,20 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
     if (dropdownOpen) setTimeout(() => searchRef.current?.focus(), 10);
   }, [dropdownOpen]);
 
+  const copyUrl = () => {
+    navigator.clipboard.writeText(b.tweetUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   const currentCategory = categories.find(c => c.id === b.categoryId);
   const filtered = categories.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
 
   const handleSelect = (categoryId: string | null) => {
-    if (categoryId === (b.categoryId ?? null)) {
-      setDropdownOpen(false);
-      setSearch('');
-      return;
-    }
+    if (categoryId === (b.categoryId ?? null)) { setDropdownOpen(false); setSearch(''); return; }
     const label = categoryId ? (categories.find(c => c.id === categoryId)?.name ?? 'this collection') : 'None';
     if (!confirm(`Move to "${label}"?`)) return;
-    setDropdownOpen(false);
-    setSearch('');
+    setDropdownOpen(false); setSearch('');
     onAssignCategory(b.id, categoryId);
   };
 
@@ -72,133 +91,122 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
 
   return (
     <>
-      <div className="modal active" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className="modal-content">
-          <div className="modal-header">
-            <h3>Bookmark</h3>
-            <button className="icon-btn" onClick={onClose}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+      <div
+        className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center"
+        onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      >
+        <div className="bg-bg-card border border-border-x rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border-x flex-shrink-0">
+            <span className="text-text-primary font-bold text-[15px]">Bookmark</span>
+            <button className="p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors" onClick={onClose}>
+              <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="modal-body">
-            <div className="detail-header">
-              <div className="detail-avatar" style={{ background: avatarColor }}>
-                {b.authorAvatar ? (
-                  <img src={b.authorAvatar} alt="" onError={e => { (e.currentTarget.parentElement!).textContent = initials; }} />
-                ) : initials}
-              </div>
-              <div>
-                <div className="detail-author">{b.authorName}</div>
-                <div className="detail-handle">@{b.authorHandle}</div>
+
+          {/* Body */}
+          <div className="overflow-y-auto flex-1 p-4 flex flex-col gap-4">
+            {/* Author */}
+            <div className="flex items-center gap-3">
+              <Avatar src={b.authorAvatar} name={b.authorName} handle={b.authorHandle} />
+              <div className="min-w-0">
+                <div className="text-text-primary font-bold text-[15px] truncate">{b.authorName}</div>
+                <div className="text-text-muted text-[14px]">@{b.authorHandle}</div>
               </div>
             </div>
-            <p className="detail-text">{b.text}</p>
 
+            {/* Tweet text */}
+            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap">{b.text}</p>
+
+            {/* Media */}
             {b.media && b.media.length > 0 && (
-              <div className="detail-media">
+              <div className="flex flex-col gap-2">
                 {b.media.map((m, i) =>
                   m.type === 'photo' ? (
-                    <img key={i} src={m.url} alt="" className="detail-media-img" />
+                    <img key={i} src={m.url} alt="" className="w-full rounded-2xl object-cover max-h-64 border border-border-x" />
                   ) : (
-                    <video
-                      key={i}
-                      src={m.url}
-                      poster={m.thumb}
-                      controls
-                      className="detail-media-img"
-                      loop={m.type === 'animated_gif'}
-                      autoPlay={m.type === 'animated_gif'}
-                      muted={m.type === 'animated_gif'}
-                    />
+                    <video key={i} src={m.url} poster={m.thumb} controls className="w-full rounded-2xl max-h-64"
+                      loop={m.type === 'animated_gif'} autoPlay={m.type === 'animated_gif'} muted={m.type === 'animated_gif'} />
                   )
                 )}
               </div>
             )}
 
-            <div className="detail-actions">
-              <button className="detail-action-btn" onClick={() => chrome.tabs.update({ url: b.tweetUrl })}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
-                </svg>
+            {/* Actions */}
+            <div className="flex gap-2">
+              <button
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border-x text-text-muted hover:text-x-blue hover:border-x-blue text-[13px] transition-colors"
+                onClick={() => chrome.tabs.update({ url: b.tweetUrl })}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
                 View on X
               </button>
-              <button className="detail-action-btn" onClick={copyUrl}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
+              <button
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border-x text-text-muted hover:text-x-blue hover:border-x-blue text-[13px] transition-colors"
+                onClick={copyUrl}
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Copied!' : 'Copy URL'}
               </button>
             </div>
 
-            <div className="detail-section">
-              <h4>Collection</h4>
-              <div className="collection-picker" ref={dropdownRef}>
+            {/* Collection picker */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Collection</span>
+              <div className="relative" ref={dropdownRef}>
                 <button
-                  className={`collection-trigger${dropdownOpen ? ' open' : ''}`}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-border-x bg-bg-base text-[14px] text-text-primary hover:border-text-muted transition-colors"
                   onClick={() => setDropdownOpen(o => !o)}
                 >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="flex items-center gap-2">
                     {currentCategory && (
-                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: currentCategory.color, display: 'inline-block', flexShrink: 0 }} />
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: currentCategory.color }} />
                     )}
                     {currentCategory?.name ?? 'None'}
                   </span>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ flexShrink: 0 }}>
-                    <polyline points={dropdownOpen ? '18 15 12 9 6 15' : '6 9 12 15 18 9'} />
-                  </svg>
+                  {dropdownOpen ? <ChevronUp className="w-3.5 h-3.5 text-text-muted" /> : <ChevronDown className="w-3.5 h-3.5 text-text-muted" />}
                 </button>
-
                 {dropdownOpen && (
-                  <div className="collection-dropdown">
-                    <input
-                      ref={searchRef}
-                      className="collection-search"
-                      placeholder="Search collections…"
-                      value={search}
-                      onChange={e => setSearch(e.target.value)}
-                    />
-                    <div className="collection-options">
-                      <div
-                        className={`collection-option${!b.categoryId ? ' selected' : ''}`}
-                        onClick={() => handleSelect(null)}
-                      >
-                        None
-                      </div>
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-bg-card border border-border-x rounded-xl overflow-hidden z-10 shadow-xl">
+                    <div className="p-2 border-b border-border-x">
+                      <input
+                        ref={searchRef}
+                        className="w-full bg-transparent text-[14px] text-text-primary placeholder-text-muted outline-none"
+                        placeholder="Search collections…"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                      />
+                    </div>
+                    <div className="max-h-40 overflow-y-auto">
+                      <button className={`w-full text-left px-3 py-2 text-[14px] hover:bg-bg-hover transition-colors ${!b.categoryId ? 'text-x-blue' : 'text-text-primary'}`}
+                        onClick={() => handleSelect(null)}>None</button>
                       {filtered.map(c => (
-                        <div
-                          key={c.id}
-                          className={`collection-option${b.categoryId === c.id ? ' selected' : ''}`}
-                          onClick={() => handleSelect(c.id)}
-                        >
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.color, flexShrink: 0 }} />
+                        <button key={c.id}
+                          className={`w-full text-left px-3 py-2 text-[14px] flex items-center gap-2 hover:bg-bg-hover transition-colors ${b.categoryId === c.id ? 'text-x-blue' : 'text-text-primary'}`}
+                          onClick={() => handleSelect(c.id)}>
+                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: c.color }} />
                           {c.name}
-                        </div>
+                        </button>
                       ))}
-                      <div
-                        className="collection-option add-new"
-                        onClick={() => { setDropdownOpen(false); setSearch(''); setShowAddModal(true); }}
-                      >
-                        + New collection
-                      </div>
+                      <button
+                        className="w-full text-left px-3 py-2 text-[14px] text-x-blue flex items-center gap-1.5 hover:bg-bg-hover transition-colors border-t border-border-x"
+                        onClick={() => { setDropdownOpen(false); setSearch(''); setShowAddModal(true); }}>
+                        <Plus className="w-3.5 h-3.5" /> New collection
+                      </button>
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
+            {/* Tags */}
             {bookmarkTags.length > 0 && (
-              <div className="detail-section">
-                <h4>Tags</h4>
-                <div className="tag-chips">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Tags</span>
+                <div className="flex flex-wrap gap-1.5">
                   {bookmarkTags.map(t => (
-                    <span
-                      key={t.id}
-                      className="tag-chip"
-                      style={{ background: `${t.color}22`, color: t.color, borderColor: t.color }}
-                    >
+                    <span key={t.id} className="px-2 py-0.5 rounded-full text-[12px] font-medium border"
+                      style={{ background: `${t.color}22`, color: t.color, borderColor: t.color }}>
                       {t.name}
                     </span>
                   ))}
@@ -210,11 +218,7 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
       </div>
 
       {showAddModal && createPortal(
-        <CategoryModal
-          category={null}
-          onClose={() => setShowAddModal(false)}
-          onSave={handleAddNew}
-        />,
+        <CategoryModal category={null} onClose={() => setShowAddModal(false)} onSave={handleAddNew} />,
         document.body
       )}
     </>

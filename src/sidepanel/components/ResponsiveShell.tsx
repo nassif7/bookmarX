@@ -3,42 +3,46 @@ import CompactLayout from './layout/CompactLayout';
 import MagazineLayout from './layout/MagazineLayout';
 import type { Bookmark, Category } from '../../types';
 
-const BREAKPOINT = 480;
+// < 640  → CompactLayout (no sidebar, 1-col cards)
+// ≥ 640  → MagazineLayout (adapts internally)
 
-interface Props {
+export interface ShellProps {
   bookmarks: Bookmark[];
   categories: Category[];
   activeCategory: string;
   searchQuery: string;
+  typeFilter: string;
   isSyncing: boolean;
   onSearch: (q: string) => void;
   onCategoryChange: (id: string) => void;
+  onTypeFilter: (t: string) => void;
   onSync: () => void;
   onExport: () => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
   onSettings: () => void;
+  onEditCategory?: (cat: Category) => void;
 }
 
-export default function ResponsiveShell(props: Props) {
+export default function ResponsiveShell(props: ShellProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isMagazine, setIsMagazine] = useState(false);
+  const [width, setWidth] = useState(0);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setIsMagazine(entry.contentRect.width >= BREAKPOINT);
-    });
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   return (
     <div ref={containerRef} className="h-full w-full">
-      {isMagazine
-        ? <MagazineLayout {...props} />
-        : <CompactLayout {...props} />}
+      {width > 0 && (
+        width < 640
+          ? <CompactLayout {...props} width={width} />
+          : <MagazineLayout {...props} width={width} />
+      )}
     </div>
   );
 }

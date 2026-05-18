@@ -5,12 +5,13 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        'bg-base':    '#000000',
-        'bg-card':    '#0f0f0f',
-        'bg-hover':   '#111111',
-        'border-x':   '#2f3336',
-        'text-primary': '#e7e9ea',
-        'text-muted':   '#71767b',
+        'bg-base':      'var(--bg-base)',
+        'bg-card':      'var(--bg-card)',
+        'bg-hover':     'var(--bg-hover)',
+        'bg-input':     'var(--bg-input)',
+        'border-x':     'var(--border-x)',
+        'text-primary': 'var(--text-primary)',
+        'text-muted':   'var(--text-muted)',
         'x-blue':       '#1d9bf0',
       },
       fontFamily: {

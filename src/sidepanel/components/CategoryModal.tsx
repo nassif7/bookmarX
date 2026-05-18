@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import type { Category } from '../../types';
 
-const COLOR_PRESETS = ['#f97316', '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+const COLOR_PRESETS = ['#f97316', '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#1d9bf0', '#ec4899'];
 
 interface Props {
   category: Category | null;
@@ -25,9 +26,7 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
 
   const commitInput = (val: string) => {
     const kw = val.trim().toLowerCase();
-    if (kw && !keywords.includes(kw)) {
-      setKeywords(prev => [...prev, kw]);
-    }
+    if (kw && !keywords.includes(kw)) setKeywords(prev => [...prev, kw]);
     setKwInput('');
   };
 
@@ -35,7 +34,6 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
     const val = e.target.value;
     if (val.includes(',')) {
       const parts = val.split(',');
-      // everything before the last comma becomes chips
       parts.slice(0, -1).forEach(p => {
         const kw = p.trim().toLowerCase();
         if (kw) setKeywords(prev => prev.includes(kw) ? prev : [...prev, kw]);
@@ -47,23 +45,13 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
   };
 
   const handleKwKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      commitInput(kwInput);
-    } else if (e.key === 'Backspace' && !kwInput) {
-      setKeywords(prev => prev.slice(0, -1));
-    }
-  };
-
-  const removeKeyword = (kw: string) => {
-    setKeywords(prev => prev.filter(k => k !== kw));
-    kwInputRef.current?.focus();
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitInput(kwInput); }
+    else if (e.key === 'Backspace' && !kwInput) setKeywords(prev => prev.slice(0, -1));
   };
 
   const handleSave = () => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
-    // Include any partially typed keyword
     const all = kwInput.trim()
       ? [...keywords, kwInput.trim().toLowerCase()].filter((k, i, a) => a.indexOf(k) === i)
       : keywords;
@@ -71,22 +59,30 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
   };
 
   return (
-    <div className="modal active" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-content">
-        <div className="modal-header">
-          <h3>{category ? 'Edit Collection' : 'Add Collection'}</h3>
-          <button className="icon-btn" onClick={onClose}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+    <div
+      className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-bg-card border border-border-x rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border-x">
+          <span className="text-text-primary font-bold text-[15px]">
+            {category ? 'Edit Collection' : 'New Collection'}
+          </span>
+          <button className="p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors" onClick={onClose}>
+            <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="modal-body">
-          <div className="form-group">
-            <label>Name</label>
+
+        {/* Body */}
+        <div className="p-4 flex flex-col gap-4">
+          {/* Name */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Name</label>
             <input
               type="text"
-              className="form-input"
+              className="w-full border border-border-x rounded-xl px-3 py-2 text-[14px] text-text-primary placeholder-text-muted outline-none focus:border-x-blue transition-colors"
+              style={{ background: 'var(--bg-base)' }}
               placeholder="Collection name"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -94,25 +90,29 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
             />
           </div>
 
-          <div className="form-group">
-            <label>Keywords <span className="label-hint">(comma or Enter to add)</span></label>
+          {/* Keywords */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-text-muted text-[12px] font-medium uppercase tracking-wide">
+              Keywords <span className="normal-case">(comma or Enter)</span>
+            </label>
             <div
-              className="kw-input-wrap"
+              className="flex flex-wrap gap-1.5 p-2 border border-border-x rounded-xl focus-within:border-x-blue transition-colors cursor-text min-h-[42px]"
+              style={{ background: 'var(--bg-base)' }}
               onClick={() => kwInputRef.current?.focus()}
             >
               {keywords.map(kw => (
-                <span key={kw} className="kw-chip">
+                <span key={kw} className="flex items-center gap-1 px-2 py-0.5 rounded-full text-x-blue text-[12px]" style={{ background: 'rgba(29,155,240,0.12)' }}>
                   {kw}
                   <button
-                    className="kw-chip-remove"
-                    onClick={e => { e.stopPropagation(); removeKeyword(kw); }}
+                    className="hover:text-white transition-colors"
+                    onClick={e => { e.stopPropagation(); setKeywords(prev => prev.filter(k => k !== kw)); kwInputRef.current?.focus(); }}
                     tabIndex={-1}
                   >×</button>
                 </span>
               ))}
               <input
                 ref={kwInputRef}
-                className="kw-chip-input"
+                className="flex-1 min-w-[80px] bg-transparent text-[14px] text-text-primary placeholder-text-muted outline-none"
                 placeholder={keywords.length === 0 ? 'e.g. ai, javascript, react' : ''}
                 value={kwInput}
                 onChange={handleKwChange}
@@ -122,30 +122,44 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
             </div>
           </div>
 
-          <div className="form-group">
-            <label>Color</label>
-            <div className="color-picker">
-              <input
-                type="color"
-                value={color}
-                onChange={e => setColor(e.target.value)}
-              />
-              <div className="color-presets">
-                {COLOR_PRESETS.map(c => (
-                  <button
-                    key={c}
-                    className={`color-preset${color === c ? ' active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => setColor(c)}
-                  />
-                ))}
+          {/* Color */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Color</label>
+            <div className="flex items-center gap-2 flex-wrap">
+              {COLOR_PRESETS.map(c => (
+                <button
+                  key={c}
+                  className={`w-7 h-7 rounded-full transition-transform hover:scale-110 ${
+                    color === c ? 'ring-2 ring-text-primary ring-offset-2 ring-offset-bg-card' : ''
+                  }`}
+                  style={{ background: c }}
+                  onClick={() => setColor(c)}
+                />
+              ))}
+              <div className="relative w-7 h-7">
+                <input type="color" value={color} onChange={e => setColor(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                <div className="w-7 h-7 rounded-full border-2 border-border-x" style={{ background: color }} />
               </div>
             </div>
           </div>
         </div>
-        <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={handleSave}>Save</button>
+
+        {/* Footer */}
+        <div className="flex gap-2 px-4 pb-4">
+          <button
+            className="flex-1 py-2.5 rounded-full border border-border-x text-text-primary text-[14px] hover:bg-bg-hover transition-colors"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            className="flex-1 py-2.5 rounded-full bg-x-blue text-white text-[14px] font-semibold hover:bg-[#1a8cd8] transition-colors disabled:opacity-40"
+            onClick={handleSave}
+            disabled={!name.trim()}
+          >
+            Save
+          </button>
         </div>
       </div>
     </div>
