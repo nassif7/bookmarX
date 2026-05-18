@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Plus, RefreshCw, Pencil, Trash2 } from 'lucide-react';
+import { X, Plus, Pencil, Trash2 } from 'lucide-react';
 import type { Bookmark, Category } from '../../types';
 
 interface Props {
@@ -9,10 +9,9 @@ interface Props {
   onAdd: () => void;
   onEdit: (cat: Category) => void;
   onDelete: (id: string) => void;
-  onRecategorize: () => void;
 }
 
-export default function CollectionsPanel({ categories, bookmarks, onClose, onAdd, onEdit, onDelete, onRecategorize }: Props) {
+export default function CollectionsPanel({ categories, bookmarks, onClose, onAdd, onEdit, onDelete }: Props) {
   const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
 
   return (
@@ -32,16 +31,10 @@ export default function CollectionsPanel({ categories, bookmarks, onClose, onAdd
         {/* Actions */}
         <div className="flex gap-2 px-4 py-3 border-b border-border-x flex-shrink-0">
           <button
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-x-blue text-white text-[14px] font-semibold hover:bg-[#1a8cd8] transition-colors"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-text-primary text-bg-base text-[14px] font-semibold hover:opacity-80 transition-opacity"
             onClick={onAdd}
           >
             <Plus className="w-4 h-4" /> New collection
-          </button>
-          <button
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-border-x text-text-muted text-[14px] hover:text-text-primary hover:border-text-muted transition-colors"
-            onClick={onRecategorize}
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Re-sort all
           </button>
         </div>
 

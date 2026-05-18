@@ -21,8 +21,10 @@ export interface ShellProps {
   onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
+  onNewCollection?: () => void;
   onSettings: () => void;
   onEditCategory?: (cat: Category) => void;
+  onDeleteCategory?: (cat: Category) => void;
 }
 
 export default function ResponsiveShell(props: ShellProps) {

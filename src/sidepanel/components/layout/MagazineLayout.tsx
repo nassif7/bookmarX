@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  Search, RefreshCw, Download, Upload, Plus, Settings,
+  Search, RefreshCw, Download, Upload, Plus, Settings, Trash2,
   Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown,
 } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
@@ -34,16 +34,19 @@ interface Props {
   onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
+  onNewCollection?: () => void;
   onSettings: () => void;
   onEditCategory?: (cat: Category) => void;
+  onDeleteCategory?: (cat: Category) => void;
 }
 
 export default function MagazineLayout({
   bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
   onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
-  onManageCollections, onSettings, onEditCategory,
+  onManageCollections, onNewCollection, onSettings, onEditCategory, onDeleteCategory,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   const showSidebar = width >= 768;
@@ -59,7 +62,7 @@ export default function MagazineLayout({
             <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wider mb-3">Collections</p>
             <button
               className="w-full flex items-center justify-center gap-2 bg-text-primary text-bg-base py-2.5 rounded-xl font-semibold text-[13px] hover:opacity-80 transition-opacity"
-              onClick={onManageCollections}
+              onClick={() => onNewCollection?.()}
             >
               <Plus className="w-4 h-4" />
               New Collection
@@ -70,15 +73,32 @@ export default function MagazineLayout({
             <SidebarItem label="All Bookmarks" count={bookmarks.length} active={activeCategory === ''} color="#1d9bf0"
               onClick={() => onCategoryChange('')} />
             {categories.map(cat => (
-              <SidebarItem
-                key={cat.id}
-                label={cat.name}
-                count={bookmarks.filter(b => b.categoryId === cat.id).length}
-                active={activeCategory === cat.id}
-                color={cat.color ?? '#1d9bf0'}
-                onClick={() => onCategoryChange(cat.id)}
-                onEdit={onEditCategory ? () => onEditCategory(cat) : undefined}
-              />
+              pendingDeleteId === cat.id ? (
+                <div key={cat.id} className="px-3 py-2.5 flex flex-col gap-2 border-b border-border-x">
+                  <p className="text-[12px] text-text-primary font-semibold truncate">Delete "{cat.name}"?</p>
+                  <div className="flex gap-1.5">
+                    <button
+                      className="flex-1 py-1 rounded-lg border border-border-x text-[12px] text-text-muted hover:text-text-primary transition-colors"
+                      onClick={() => setPendingDeleteId(null)}
+                    >Cancel</button>
+                    <button
+                      className="flex-1 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-[12px] text-red-500 font-semibold hover:bg-red-500/20 transition-colors"
+                      onClick={() => { setPendingDeleteId(null); onDeleteCategory?.(cat); }}
+                    >Delete</button>
+                  </div>
+                </div>
+              ) : (
+                <SidebarItem
+                  key={cat.id}
+                  label={cat.name}
+                  count={bookmarks.filter(b => b.categoryId === cat.id).length}
+                  active={activeCategory === cat.id}
+                  color={cat.color ?? '#1d9bf0'}
+                  onClick={() => onCategoryChange(cat.id)}
+                  onEdit={onEditCategory ? () => onEditCategory(cat) : undefined}
+                  onDelete={onDeleteCategory ? () => setPendingDeleteId(cat.id) : undefined}
+                />
+              )
             ))}
           </div>
 
@@ -234,9 +254,9 @@ export default function MagazineLayout({
   );
 }
 
-function SidebarItem({ label, count, active, color, onClick, onEdit }: {
+function SidebarItem({ label, count, active, color, onClick, onEdit, onDelete }: {
   label: string; count: number; active: boolean; color: string;
-  onClick: () => void; onEdit?: () => void;
+  onClick: () => void; onEdit?: () => void; onDelete?: () => void;
 }) {
   return (
     <button
@@ -249,13 +269,21 @@ function SidebarItem({ label, count, active, color, onClick, onEdit }: {
     >
       <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
       <span className="flex-1 text-left truncate">{label}</span>
-      <span className="text-text-muted text-[12px] tabular-nums">{count}</span>
+      <span className="text-text-muted text-[12px] tabular-nums mr-1">{count}</span>
       {onEdit && (
         <span
-          className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-text-primary transition-all"
+          className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-text-primary transition-all flex-shrink-0"
           onClick={e => { e.stopPropagation(); onEdit(); }}
         >
           <Settings className="w-3.5 h-3.5" />
+        </span>
+      )}
+      {onDelete && (
+        <span
+          className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-red-500 transition-all flex-shrink-0"
+          onClick={e => { e.stopPropagation(); onDelete(); }}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
         </span>
       )}
     </button>

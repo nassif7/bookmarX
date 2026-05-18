@@ -73,7 +73,7 @@ export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccen
                   key={t}
                   className={`flex-1 py-2 text-[14px] transition-colors ${
                     theme === t
-                      ? 'bg-x-blue text-white font-semibold'
+                      ? 'bg-text-primary text-bg-base font-semibold'
                       : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'
                   }`}
                   onClick={() => onTheme(t)}

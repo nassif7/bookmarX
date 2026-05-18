@@ -48,13 +48,18 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [copied, setCopied] = useState(false);
+  // pending confirmation: undefined = none, null = "None", string = categoryId
+  const [pendingCategory, setPendingCategory] = useState<string | null | undefined>(undefined);
 
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const dropdownListRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
 
+  // Close dropdown on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      if (dropdownListRef.current && !dropdownListRef.current.contains(e.target as Node)) {
         setDropdownOpen(false); setSearch('');
       }
     };
@@ -62,9 +67,22 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // Focus search & scroll dropdown into view when it opens
   useEffect(() => {
-    if (dropdownOpen) setTimeout(() => searchRef.current?.focus(), 10);
+    if (dropdownOpen) {
+      setTimeout(() => {
+        searchRef.current?.focus();
+        dropdownListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 30);
+    }
   }, [dropdownOpen]);
+
+  // Scroll confirm into view when it appears
+  useEffect(() => {
+    if (pendingCategory !== undefined) {
+      setTimeout(() => confirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
+    }
+  }, [pendingCategory]);
 
   const copyUrl = () => {
     navigator.clipboard.writeText(b.tweetUrl);
@@ -77,10 +95,14 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
 
   const handleSelect = (categoryId: string | null) => {
     if (categoryId === (b.categoryId ?? null)) { setDropdownOpen(false); setSearch(''); return; }
-    const label = categoryId ? (categories.find(c => c.id === categoryId)?.name ?? 'this collection') : 'None';
-    if (!confirm(`Move to "${label}"?`)) return;
     setDropdownOpen(false); setSearch('');
-    onAssignCategory(b.id, categoryId);
+    setPendingCategory(categoryId);
+  };
+
+  const confirmMove = () => {
+    if (pendingCategory === undefined) return;
+    onAssignCategory(b.id, pendingCategory);
+    setPendingCategory(undefined);
   };
 
   const handleAddNew = async (data: { name: string; color: string; keywords: string[] }) => {
@@ -88,6 +110,10 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
     setShowAddModal(false);
     await onAssignCategory(b.id, newCat.id);
   };
+
+  const pendingLabel = pendingCategory
+    ? (categories.find(c => c.id === pendingCategory)?.name ?? 'collection')
+    : 'None';
 
   return (
     <>
@@ -105,7 +131,7 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
           </div>
 
           {/* Body */}
-          <div className="overflow-y-auto flex-1 p-4 flex flex-col gap-4">
+          <div ref={bodyRef} className="overflow-y-auto flex-1 p-4 flex flex-col gap-4">
             {/* Author */}
             <div className="flex items-center gap-3">
               <Avatar src={b.authorAvatar} name={b.authorName} handle={b.authorHandle} />
@@ -116,7 +142,7 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
             </div>
 
             {/* Tweet text */}
-            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap">{b.text}</p>
+            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{b.text}</p>
 
             {/* Media */}
             {b.media && b.media.length > 0 && (
@@ -134,15 +160,19 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
 
             {/* Actions */}
             <div className="flex gap-2">
-              <button
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border-x text-text-muted hover:text-x-blue hover:border-x-blue text-[13px] transition-colors"
-                onClick={() => chrome.tabs.update({ url: b.tweetUrl })}
+              <a
+                href={b.tweetUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-text-muted text-text-primary text-[13px] font-semibold hover:bg-bg-hover transition-colors"
+                style={{ background: 'var(--bg-input)' }}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 View on X
-              </button>
+              </a>
               <button
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border-x text-text-muted hover:text-x-blue hover:border-x-blue text-[13px] transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-text-muted text-text-primary text-[13px] font-semibold hover:bg-bg-hover transition-colors"
+                style={{ background: 'var(--bg-input)' }}
                 onClick={copyUrl}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -152,57 +182,87 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
 
             {/* Collection picker */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Collection</span>
-              <div className="relative" ref={dropdownRef}>
-                <button
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-border-x bg-bg-base text-[14px] text-text-primary hover:border-text-muted transition-colors"
-                  onClick={() => setDropdownOpen(o => !o)}
-                >
-                  <span className="flex items-center gap-2">
-                    {currentCategory && (
-                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: currentCategory.color }} />
-                    )}
-                    {currentCategory?.name ?? 'None'}
-                  </span>
-                  {dropdownOpen ? <ChevronUp className="w-3.5 h-3.5 text-text-muted" /> : <ChevronDown className="w-3.5 h-3.5 text-text-muted" />}
-                </button>
-                {dropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-bg-card border border-border-x rounded-xl overflow-hidden z-10 shadow-xl">
-                    <div className="p-2 border-b border-border-x">
-                      <input
-                        ref={searchRef}
-                        className="w-full bg-transparent text-[14px] text-text-primary placeholder-text-muted outline-none"
-                        placeholder="Search collections…"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                      />
-                    </div>
-                    <div className="max-h-40 overflow-y-auto">
-                      <button className={`w-full text-left px-3 py-2 text-[14px] hover:bg-bg-hover transition-colors ${!b.categoryId ? 'text-x-blue' : 'text-text-primary'}`}
-                        onClick={() => handleSelect(null)}>None</button>
-                      {filtered.map(c => (
-                        <button key={c.id}
-                          className={`w-full text-left px-3 py-2 text-[14px] flex items-center gap-2 hover:bg-bg-hover transition-colors ${b.categoryId === c.id ? 'text-x-blue' : 'text-text-primary'}`}
-                          onClick={() => handleSelect(c.id)}>
-                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: c.color }} />
-                          {c.name}
-                        </button>
-                      ))}
-                      <button
-                        className="w-full text-left px-3 py-2 text-[14px] text-x-blue flex items-center gap-1.5 hover:bg-bg-hover transition-colors border-t border-border-x"
-                        onClick={() => { setDropdownOpen(false); setSearch(''); setShowAddModal(true); }}>
-                        <Plus className="w-3.5 h-3.5" /> New collection
-                      </button>
-                    </div>
+              <span className="text-text-muted text-[11px] font-semibold uppercase tracking-wider">Collection</span>
+
+              {/* Trigger */}
+              <button
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-border-x text-[14px] text-text-primary hover:bg-bg-hover transition-colors"
+                style={{ background: 'var(--bg-input)' }}
+                onClick={() => setDropdownOpen(o => !o)}
+              >
+                <span className="flex items-center gap-2">
+                  {currentCategory && (
+                    <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: currentCategory.color }} />
+                  )}
+                  {currentCategory?.name ?? 'None'}
+                </span>
+                {dropdownOpen ? <ChevronUp className="w-3.5 h-3.5 text-text-muted" /> : <ChevronDown className="w-3.5 h-3.5 text-text-muted" />}
+              </button>
+
+              {/* Inline list — NOT absolute, scrolls naturally with modal body */}
+              {dropdownOpen && (
+                <div ref={dropdownListRef} className="border border-border-x rounded-xl overflow-hidden bg-bg-card max-h-48 overflow-y-auto">
+                  <div className="p-2 border-b border-border-x">
+                    <input
+                      ref={searchRef}
+                      className="w-full bg-transparent text-[14px] text-text-primary placeholder-text-muted outline-none"
+                      placeholder="Search collections…"
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                    />
                   </div>
-                )}
-              </div>
+                  <button
+                    className={`w-full text-left px-3 py-2.5 text-[14px] hover:bg-bg-hover transition-colors ${!b.categoryId ? 'font-semibold text-text-primary' : 'text-text-muted'}`}
+                    onClick={() => handleSelect(null)}
+                  >
+                    None
+                  </button>
+                  {filtered.map(c => (
+                    <button key={c.id}
+                      className={`w-full text-left px-3 py-2.5 text-[14px] flex items-center gap-2 hover:bg-bg-hover transition-colors border-t border-border-x ${b.categoryId === c.id ? 'font-semibold text-text-primary' : 'text-text-muted'}`}
+                      onClick={() => handleSelect(c.id)}
+                    >
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: c.color }} />
+                      {c.name}
+                    </button>
+                  ))}
+                  <button
+                    className="w-full text-left px-3 py-2.5 text-[14px] text-text-primary flex items-center gap-1.5 hover:bg-bg-hover transition-colors border-t border-border-x"
+                    onClick={() => { setDropdownOpen(false); setSearch(''); setShowAddModal(true); }}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> New collection
+                  </button>
+                </div>
+              )}
             </div>
+
+            {/* Inline confirmation */}
+            {pendingCategory !== undefined && (
+              <div ref={confirmRef} className="border border-border-x rounded-xl p-3.5 flex items-center justify-between gap-3 bg-bg-hover">
+                <span className="text-text-primary text-[14px]">
+                  Move to <span className="font-semibold">"{pendingLabel}"</span>?
+                </span>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    className="px-3 py-1.5 rounded-full border border-border-x text-text-muted text-[13px] hover:text-text-primary transition-colors"
+                    onClick={() => setPendingCategory(undefined)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="px-3 py-1.5 rounded-full bg-text-primary text-bg-base text-[13px] font-semibold hover:opacity-80 transition-opacity"
+                    onClick={confirmMove}
+                  >
+                    Move
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Tags */}
             {bookmarkTags.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <span className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Tags</span>
+                <span className="text-text-muted text-[11px] font-semibold uppercase tracking-wider">Tags</span>
                 <div className="flex flex-wrap gap-1.5">
                   {bookmarkTags.map(t => (
                     <span key={t.id} className="px-2 py-0.5 rounded-full text-[12px] font-medium border"

@@ -11,17 +11,6 @@ import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
 import OnboardingSyncModal from './components/OnboardingSyncModal';
 
-const SUGGESTED_CATEGORIES = [
-  { name: 'Tech',     color: '#6366f1', keywords: ['javascript','typescript','python','react','nodejs','github','coding','programming','developer','software'] },
-  { name: 'AI & ML',  color: '#8b5cf6', keywords: ['ai','gpt','llm','openai','claude','chatgpt','machine learning','neural','gemini','deepmind'] },
-  { name: 'Design',   color: '#ec4899', keywords: ['design','ux','ui','figma','css','typography','branding','animation','interface'] },
-  { name: 'Business', color: '#f59e0b', keywords: ['startup','founder','entrepreneurship','saas','product','growth','revenue','b2b','marketing'] },
-  { name: 'Finance',  color: '#10b981', keywords: ['crypto','bitcoin','stocks','investing','trading','finance','web3','defi','eth'] },
-  { name: 'Science',  color: '#0ea5e9', keywords: ['research','science','biology','physics','chemistry','study','paper','space','climate'] },
-  { name: 'Health',   color: '#ef4444', keywords: ['fitness','nutrition','health','workout','wellness','mindfulness','diet','sleep'] },
-  { name: 'News',     color: '#6b7280', keywords: ['politics','economy','election','news','breaking','government','policy'] },
-];
-
 const DEFAULT_ACCENT = '#1d9bf0';
 
 export default function App() {
@@ -46,7 +35,7 @@ export default function App() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [detailBookmark, setDetailBookmark] = useState<Bookmark | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const [, setLastSynced] = useState<Date | null>(null);
   const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const addToast = useCallback((message: string, type: ToastItem['type'] = 'success') => {
@@ -114,12 +103,6 @@ export default function App() {
             onboardingDoneRef.current = true;
           }
         } else {
-          const { categories } = await chrome.storage.local.get('categories');
-          if (!(categories as Category[] ?? []).length) {
-            for (const cat of SUGGESTED_CATEGORIES) {
-              await sendMessage({ action: 'ADD_CATEGORY', data: { category: cat } });
-            }
-          }
           await chrome.storage.local.set({ pendingAutoScroll: true });
           const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true });
           if (tab.id !== undefined) {
@@ -274,16 +257,12 @@ export default function App() {
     await loadData();
   };
 
-  const recategorizeAll = async () => {
-    const r = await sendMessage<{ changed: number }>({ action: 'RECATEGORIZE_BOOKMARKS', data: {} });
-    await loadData();
-    addToast(`Re-sorted — ${r.changed} bookmark${r.changed !== 1 ? 's' : ''} updated`, 'success');
-  };
-
   const assignCategory = async (bookmarkId: string, categoryId: string | null) => {
     await sendMessage({ action: 'ASSIGN_CATEGORY', data: { bookmarkId, categoryId } });
     await loadData();
     setDetailBookmark(prev => prev?.id === bookmarkId ? { ...prev, categoryId } : prev);
+    const name = categoryId ? categories.find(c => c.id === categoryId)?.name : null;
+    addToast(name ? `Moved to "${name}"` : 'Removed from collection', 'success');
   };
 
   const exportBookmarks = async (format: 'json' | 'csv') => {
@@ -338,16 +317,16 @@ export default function App() {
         <OnboardingSyncModal count={syncCount} onCancel={stopSync} />
       )}
       {showCustomizeNudge && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-x-blue/10 border-b border-border-x text-xs text-text-muted flex-shrink-0">
-          <span className="flex-1">Default collections applied.</span>
+        <div className="flex items-center gap-2 px-3 py-2 bg-bg-hover border-b border-border-x text-xs text-text-muted flex-shrink-0">
+          <span className="flex-1">Sync complete — create collections to organize your bookmarks.</span>
           <button
-            className="text-x-blue font-medium hover:underline"
+            className="text-text-primary font-medium hover:underline flex-shrink-0"
             onClick={() => { setShowCustomizeNudge(false); setShowCollections(true); }}
           >
-            Customize →
+            Manage →
           </button>
           <button
-            className="text-text-muted hover:text-text-primary text-base leading-none"
+            className="text-text-muted hover:text-text-primary text-base leading-none flex-shrink-0"
             onClick={() => setShowCustomizeNudge(false)}
           >
             ×
@@ -373,8 +352,10 @@ export default function App() {
             if (b) setDetailBookmark(b);
           }}
           onManageCollections={() => setShowCollections(true)}
+          onNewCollection={() => openCategoryModal(null)}
           onSettings={() => setShowSettings(true)}
           onEditCategory={openCategoryModal}
+          onDeleteCategory={(cat) => deleteCategory(cat.id)}
         />
       </div>
       {isSyncing && onboardingDone && (
@@ -402,7 +383,6 @@ export default function App() {
           onAdd={() => openCategoryModal()}
           onEdit={openCategoryModal}
           onDelete={deleteCategory}
-          onRecategorize={recategorizeAll}
         />
       )}
       {showCategoryModal && (

@@ -81,8 +81,8 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
             <label className="text-text-muted text-[12px] font-medium uppercase tracking-wide">Name</label>
             <input
               type="text"
-              className="w-full border border-border-x rounded-xl px-3 py-2 text-[14px] text-text-primary placeholder-text-muted outline-none focus:border-x-blue transition-colors"
-              style={{ background: 'var(--bg-base)' }}
+              className="w-full border border-border-x rounded-xl px-3 py-2 text-[14px] text-text-primary placeholder-text-muted outline-none focus:border-text-muted transition-colors"
+              style={{ background: 'var(--bg-input)' }}
               placeholder="Collection name"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -96,12 +96,12 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
               Keywords <span className="normal-case">(comma or Enter)</span>
             </label>
             <div
-              className="flex flex-wrap gap-1.5 p-2 border border-border-x rounded-xl focus-within:border-x-blue transition-colors cursor-text min-h-[42px]"
-              style={{ background: 'var(--bg-base)' }}
+              className="flex flex-wrap gap-1.5 p-2 border border-border-x rounded-xl focus-within:border-text-muted transition-colors cursor-text min-h-[42px]"
+              style={{ background: 'var(--bg-input)' }}
               onClick={() => kwInputRef.current?.focus()}
             >
               {keywords.map(kw => (
-                <span key={kw} className="flex items-center gap-1 px-2 py-0.5 rounded-full text-x-blue text-[12px]" style={{ background: 'rgba(29,155,240,0.12)' }}>
+                <span key={kw} className="flex items-center gap-1 px-2 py-0.5 rounded-full text-text-primary text-[12px] border border-border-x" style={{ background: 'var(--bg-hover)' }}>
                   {kw}
                   <button
                     className="hover:text-white transition-colors"
@@ -121,6 +121,10 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
               />
             </div>
           </div>
+
+          <p className="text-text-muted text-[12px] leading-[18px] -mt-2">
+            Bookmarks whose text or hashtags contain any of these words will be automatically sorted into this collection when you sync.
+          </p>
 
           {/* Color */}
           <div className="flex flex-col gap-1.5">
@@ -154,7 +158,7 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
             Cancel
           </button>
           <button
-            className="flex-1 py-2.5 rounded-full bg-x-blue text-white text-[14px] font-semibold hover:bg-[#1a8cd8] transition-colors disabled:opacity-40"
+            className="flex-1 py-2.5 rounded-full bg-text-primary text-bg-base text-[14px] font-semibold hover:opacity-80 transition-opacity disabled:opacity-30"
             onClick={handleSave}
             disabled={!name.trim()}
           >

@@ -63,9 +63,6 @@ chrome.runtime.onInstalled.addListener((details) => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   if (details.reason === 'install') {
     (async () => {
-      for (const cat of SUGGESTED_CATEGORIES) {
-        await addCategory(cat);
-      }
       await chrome.storage.local.set({ pendingAutoScroll: true, isOnboardingSync: true });
       const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks' });
       if (tab.id !== undefined) {
