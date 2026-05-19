@@ -54,6 +54,9 @@ const STORAGE_KEYS = {
   TAGS: 'tags',
 } as const;
 
+// Accumulates IDs seen during a sync; used to prune deleted bookmarks on full sync
+let syncSessionIds: Set<string> | null = null;
+
 
 async function initializeStorage() {
   const result = await chrome.storage.local.get([
@@ -97,6 +100,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     (async () => {
       const stoppedEarly = !!(message.data as Record<string, unknown>)?.stoppedEarly;
+
+      // Prune bookmarks removed from X when the sync scrolled all the way to the end
+      if (!stoppedEarly && syncSessionIds && syncSessionIds.size > 0) {
+        const bResult = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+        const all: Bookmark[] = bResult[STORAGE_KEYS.BOOKMARKS] || [];
+        const pruned = all.filter(b => syncSessionIds!.has(b.id));
+        if (pruned.length < all.length) {
+          await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: pruned });
+        }
+      }
+      syncSessionIds = null;
+      await chrome.storage.local.remove('syncSessionCount');
+
       const { onboardingSyncTabId, syncOverlayActive } = await chrome.storage.local.get(['onboardingSyncTabId', 'syncOverlayActive']);
 
       if (typeof onboardingSyncTabId === 'number') {
@@ -123,6 +139,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'NOT_LOGGED_IN') {
+    syncSessionIds = null;
     (async () => {
       await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete', 'syncOverlayActive']);
       sendResponse({ success: true });
@@ -131,6 +148,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'CANCEL_ONBOARDING_SYNC') {
+    syncSessionIds = null;
     const tabId = _sender.tab?.id;
     (async () => {
       if (tabId !== undefined) {
@@ -144,6 +162,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'CANCEL_SYNC') {
+    syncSessionIds = null;
     // Open panel synchronously (no-op if already open)
     const windowId = _sender.tab?.windowId;
     const tabId = _sender.tab?.id;
@@ -306,6 +325,10 @@ function autoCategorize(bookmark: Bookmark, categories: Category[]): string | nu
 
 async function saveBookmarks(bookmarks: Bookmark[]) {
   try {
+    if (!syncSessionIds) syncSessionIds = new Set();
+    for (const b of bookmarks) syncSessionIds.add(b.id);
+    await chrome.storage.local.set({ syncSessionCount: syncSessionIds.size });
+
     const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.TAGS, STORAGE_KEYS.CATEGORIES]);
     const existingBookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];

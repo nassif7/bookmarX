@@ -123,8 +123,8 @@ export default function App() {
     setIsSyncing(true);
     setSyncCount(0);
     syncPollRef.current = setInterval(async () => {
-      const r = await chrome.storage.local.get('bookmarks');
-      setSyncCount((r.bookmarks as Bookmark[] ?? []).length);
+      const r = await chrome.storage.local.get('syncSessionCount');
+      setSyncCount((r.syncSessionCount as number | undefined) ?? 0);
     }, 1000);
   };
 

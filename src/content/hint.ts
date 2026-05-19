@@ -249,8 +249,8 @@
 
   // ── Live count poll ──────────────────────────────────
   const poll = setInterval(async () => {
-    const { bookmarks } = await chrome.storage.local.get('bookmarks');
-    const n = (bookmarks as unknown[] ?? []).length;
+    const { syncSessionCount } = await chrome.storage.local.get('syncSessionCount');
+    const n = (syncSessionCount as number | undefined) ?? 0;
     countEl.textContent = n > 0 ? `${n} bookmark${n !== 1 ? 's' : ''} found so far` : 'Scanning…';
   }, 1000);
 
