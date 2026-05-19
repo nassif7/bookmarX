@@ -47,6 +47,7 @@ const STORAGE_KEYS = {
   TAGS: 'tags',
 } as const;
 
+
 async function initializeStorage() {
   const result = await chrome.storage.local.get([
     STORAGE_KEYS.BOOKMARKS,
@@ -88,7 +89,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       chrome.sidePanel.open({ windowId }).catch(() => {});
     }
     (async () => {
+      const stoppedEarly = !!(message.data as Record<string, unknown>)?.stoppedEarly;
       const { onboardingSyncTabId, syncOverlayActive } = await chrome.storage.local.get(['onboardingSyncTabId', 'syncOverlayActive']);
+
       if (typeof onboardingSyncTabId === 'number') {
         // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open bookmarX →"
         await chrome.storage.local.set({ onboardingComplete: true });
@@ -98,7 +101,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         // Regular sync with overlay finished
         await chrome.storage.local.remove(['syncOverlayActive', 'returnTabId']);
         // Notify the panel so it clears isSyncing
-        chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly: !!(message.data as Record<string, unknown>)?.stoppedEarly } }).catch(() => {});
+        chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly } }).catch(() => {});
         if (tabId !== undefined) {
           // Show done state in hint.ts overlay, then close the sync tab.
           // Closing the tab makes Chrome automatically focus the previous tab,

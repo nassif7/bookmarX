@@ -317,7 +317,7 @@
       });
 
       card.insertBefore(openBtn, divider);
-      cancelBtn.textContent = 'Dismiss';
+      cancelBtn.remove();
     });
   };
 

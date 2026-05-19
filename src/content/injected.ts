@@ -130,11 +130,29 @@
     return bookmarks;
   }
 
+  // Buffer batches captured before content.ts is ready to listen
+  const earlyBuffer: ParsedBookmark[][] = [];
+  let contentReady = false;
+
+  window.addEventListener('message', (event: MessageEvent) => {
+    if (event.source !== window) return;
+    if (event.data?.source !== 'bookmarx-content' || event.data?.action !== 'READY') return;
+    contentReady = true;
+    for (const batch of earlyBuffer) {
+      window.postMessage({ source: 'bookmarx-injected', action: 'BOOKMARKS_CAPTURED', bookmarks: batch }, '*');
+    }
+    earlyBuffer.length = 0;
+  });
+
   function handleResponseData(url: string, data: Record<string, unknown>): void {
     if (isBookmarkEndpoint(url)) {
       const bookmarks = processResponse(data);
-      if (bookmarks.length > 0) {
-        window.postMessage({ source: 'bookmarx-injected', action: 'BOOKMARKS_CAPTURED', bookmarks }, '*');
+if (bookmarks.length > 0) {
+        if (contentReady) {
+          window.postMessage({ source: 'bookmarx-injected', action: 'BOOKMARKS_CAPTURED', bookmarks }, '*');
+        } else {
+          earlyBuffer.push(bookmarks);
+        }
       }
     }
   }
