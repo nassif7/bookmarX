@@ -1,3 +1,11 @@
+export interface QuotedTweet {
+  text: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatar?: string;
+  media?: Array<{ type: string; url: string; thumb?: string }>;
+}
+
 export interface Bookmark {
   id: string;
   text: string;
@@ -13,6 +21,7 @@ export interface Bookmark {
   mentions?: string[];
   categoryId?: string | null;
   tagIds?: string[];
+  quotedTweet?: QuotedTweet;
 }
 
 export interface Category {

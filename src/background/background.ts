@@ -18,12 +18,19 @@ interface Bookmark {
   tweetUrl: string;
   dateBookmarked: string;
   createdAt: string;
-  media?: Array<{ type: string; url: string }>;
+  media?: Array<{ type: string; url: string; thumb?: string }>;
   mediaType: string;
   hashtags?: string[];
   mentions?: string[];
   categoryId?: string | null;
   tagIds?: string[];
+  quotedTweet?: {
+    text: string;
+    authorName: string;
+    authorHandle: string;
+    authorAvatar?: string;
+    media?: Array<{ type: string; url: string; thumb?: string }>;
+  };
 }
 
 interface Category {

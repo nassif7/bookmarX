@@ -15,6 +15,13 @@ export interface BookmarkCardProps {
   externalUrl: string;
   compact?: boolean;
   onClick?: () => void;
+  quotedTweet?: {
+    text: string;
+    authorName: string;
+    authorHandle: string;
+    authorAvatar?: string;
+    media?: Array<{ type: string; url: string; thumb?: string }>;
+  };
 }
 
 function Avatar({ src, name, handle }: { src?: string; name: string; handle: string }) {
@@ -57,7 +64,7 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, mediaUrls, mediaType, externalUrl, onClick }: BookmarkCardProps) {
+export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, mediaUrls, mediaType, externalUrl, onClick, quotedTweet }: BookmarkCardProps) {
   return (
     <div
       className="border border-border-x rounded-xl bg-bg-card hover:bg-bg-hover cursor-pointer transition-colors group overflow-hidden mb-3 break-inside-avoid"
@@ -89,12 +96,39 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
         <div className="px-4 pb-2">
           <div className="rounded-xl overflow-hidden border border-border-x relative">
             <img src={mediaUrls[0]} className="w-full object-cover max-h-52" alt="" />
+            {mediaType === 'video' && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                <div className="w-11 h-11 rounded-full bg-black/60 flex items-center justify-center">
+                  <PlayCircle className="w-6 h-6 text-white" />
+                </div>
+              </div>
+            )}
             {mediaUrls.length > 1 && (
               <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[11px] px-1.5 py-0.5 rounded-full font-medium">
                 +{mediaUrls.length - 1} more
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Quoted tweet */}
+      {quotedTweet && (
+        <div className="mx-4 mb-2 border border-border-x rounded-xl p-3 bg-bg-base">
+          <div className="flex items-center gap-1.5 mb-1 min-w-0">
+            <span className="text-text-primary font-bold text-[13px] truncate">{quotedTweet.authorName}</span>
+            <span className="text-text-muted text-[13px] flex-shrink-0">@{quotedTweet.authorHandle}</span>
+          </div>
+          <p className="text-text-muted text-[13px] leading-[18px] line-clamp-3 break-words">{quotedTweet.text}</p>
+          {quotedTweet.media && quotedTweet.media.length > 0 && (
+            <div className="mt-2 rounded-lg overflow-hidden">
+              <img
+                src={quotedTweet.media[0].thumb ?? quotedTweet.media[0].url}
+                className="w-full object-cover max-h-28"
+                alt=""
+              />
+            </div>
+          )}
         </div>
       )}
 

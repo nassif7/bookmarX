@@ -21,6 +21,14 @@
       [];
   }
 
+  interface QuotedTweet {
+    text: string;
+    authorName: string;
+    authorHandle: string;
+    authorAvatar: string;
+    media?: Array<{ type: string; url: string; thumb?: string }>;
+  }
+
   interface ParsedBookmark {
     id: string;
     text: string;
@@ -29,11 +37,12 @@
     authorAvatar: string;
     tweetUrl: string;
     dateBookmarked: string;
-    media: Array<{ type: string; url: string }>;
+    media: Array<{ type: string; url: string; thumb?: string }>;
     mediaType: string;
     hashtags: string[];
     mentions: string[];
     createdAt: string;
+    quotedTweet?: QuotedTweet;
   }
 
   function parseTweet(tweetResult: Record<string, unknown> | null | undefined): ParsedBookmark | null {
@@ -87,6 +96,47 @@
       (tweetLegacy.in_reply_to_screen_name as string).toLowerCase() === authorHandle.toLowerCase()
     ) mediaType = 'thread';
 
+    // Extract quoted tweet
+    let quotedTweet: QuotedTweet | undefined;
+    const quotedResult = (tweet.quoted_status_result as Record<string, unknown>)?.result as Record<string, unknown> | undefined;
+    if (quotedResult) {
+      const qTweet = (quotedResult.__typename === 'TweetWithVisibilityResults'
+        ? (quotedResult.tweet as Record<string, unknown>)
+        : quotedResult) as Record<string, unknown> | undefined;
+      if (qTweet?.__typename === 'Tweet') {
+        const qUserResult = ((qTweet.core as Record<string, unknown>)?.user_results as Record<string, unknown>)?.result as Record<string, unknown> | undefined;
+        const qUserCore = (qUserResult?.core as Record<string, unknown>) ?? {};
+        const qUserLegacy = (qUserResult?.legacy as Record<string, unknown>) ?? {};
+        const qLegacy = (qTweet.legacy as Record<string, unknown>) ?? {};
+        const qMediaItems = [
+          ...((qLegacy.extended_entities as Record<string, unknown[]> | undefined)?.media ?? []),
+          ...((qLegacy.entities as Record<string, unknown[]> | undefined)?.media ?? []),
+        ] as Array<Record<string, unknown>>;
+        const qMedia: Array<{ type: string; url: string; thumb?: string }> = [];
+        const qSeen = new Set<string>();
+        for (const m of qMediaItems) {
+          const thumb = (m.media_url_https || m.url) as string;
+          if (qSeen.has(thumb)) continue;
+          qSeen.add(thumb);
+          const mType = m.type as string;
+          if (mType === 'video' || mType === 'animated_gif') {
+            const variants = ((m.video_info as Record<string, unknown> | undefined)?.variants as Array<{ content_type: string; url: string; bitrate?: number }> | undefined) ?? [];
+            const best = variants.filter(v => v.content_type === 'video/mp4').sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
+            qMedia.push({ type: mType, url: best?.url ?? thumb, thumb });
+          } else {
+            qMedia.push({ type: mType, url: thumb });
+          }
+        }
+        quotedTweet = {
+          text: (qLegacy.full_text as string) || '',
+          authorName: ((qUserCore.name || qUserLegacy.name) as string) || '',
+          authorHandle: ((qUserCore.screen_name || qUserLegacy.screen_name) as string) || '',
+          authorAvatar: ((qUserResult as Record<string, Record<string, string>> | undefined)?.avatar?.image_url || qUserLegacy.profile_image_url_https as string) || '',
+          media: qMedia.length > 0 ? qMedia : undefined,
+        };
+      }
+    }
+
     return {
       id: tweetId,
       text: (tweetLegacy.full_text as string) || '',
@@ -100,6 +150,7 @@
       hashtags: ((tweetLegacy.entities as Record<string, Array<{ text: string }>> | undefined)?.hashtags ?? []).map(h => h.text),
       mentions: ((tweetLegacy.entities as Record<string, Array<{ screen_name: string }>> | undefined)?.user_mentions ?? []).map(m => m.screen_name),
       createdAt: (tweetLegacy.created_at as string) || new Date().toISOString(),
+      quotedTweet,
     };
   }
 
