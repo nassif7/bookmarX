@@ -4,7 +4,7 @@
 
 ## Summary
 
-bookmarX stores everything locally on your device. No data is collected, transmitted, or shared with anyone — not with us, not with third parties.
+Turn your X bookmarks into a searchable knowledge base. Collections, filters, search, all local, no account needed.
 
 ## What the extension accesses
 

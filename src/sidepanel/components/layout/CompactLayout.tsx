@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Search, RefreshCw, Download, Upload, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown } from 'lucide-react';
+import { Search, RefreshCw, Download, Upload, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown, Plus, Settings } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
 import type { Bookmark, Category } from '../../../types';
 
@@ -26,12 +26,14 @@ interface Props {
   onImport: (file: File) => void;
   onBookmarkClick: (id: string) => void;
   onManageCollections: () => void;
+  onNewCollection?: () => void;
   onSettings: () => void;
 }
 
 export default function CompactLayout({
   bookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
   onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
+  onNewCollection, onSettings,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -61,22 +63,28 @@ export default function CompactLayout({
           </div>
         </div>
 
-        {/* Collection dropdown */}
-        <div className="px-3 pb-2">
-          <div className="relative">
+        {/* Collection dropdown + add button */}
+        <div className="px-3 pb-2 flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <select
               className="w-full h-9 pl-3 pr-8 rounded-xl border border-border-x text-[14px] text-text-primary appearance-none outline-none focus:border-x-blue transition-colors cursor-pointer"
               style={{ background: 'var(--bg-input)' }}
               value={activeCategory}
               onChange={e => onCategoryChange(e.target.value)}
             >
-              <option value="">All Bookmarks ({bookmarks.length})</option>
+              <option value="">All Collections ({bookmarks.length})</option>
               {categories.map(c => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
           </div>
+          <button
+            className="flex-shrink-0 h-9 w-9 flex items-center justify-center rounded-xl border border-border-x text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
+            onClick={() => onNewCollection?.()}
+          >
+            <Plus className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Action buttons */}
@@ -120,6 +128,12 @@ export default function CompactLayout({
           >
             <Upload className="w-3.5 h-3.5" />
             {!isXs && 'Import JSON'}
+          </button>
+          <button
+            className="ml-auto flex-shrink-0 p-2 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
+            onClick={onSettings}
+          >
+            <Settings className="w-4 h-4" />
           </button>
         </div>
 
