@@ -134,6 +134,7 @@ export default function App() {
     syncPollRef.current = setInterval(async () => {
       const r = await chrome.storage.local.get('syncSessionCount');
       setSyncCount((r.syncSessionCount as number | undefined) ?? 0);
+      loadData();
     }, 1000);
   };
 
