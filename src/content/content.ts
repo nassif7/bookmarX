@@ -3,7 +3,6 @@
 
   let autoScrollActive = false;
   let stopEarly = false;
-  let consecutiveZeroAdds = 0;
 
   function sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -37,7 +36,6 @@
     let unchangedRuns = 0;
     let lastHeight = document.documentElement.scrollHeight;
     stopEarly = false;
-    consecutiveZeroAdds = 0;
 
     while (unchangedRuns < 4 && !stopEarly) {
       if (!window.location.pathname.startsWith('/i/bookmarks')) { stopEarly = true; break; }
@@ -111,13 +109,7 @@
     const { action, bookmarks } = event.data as { action: string; bookmarks?: unknown[] };
     if (action === 'BOOKMARKS_CAPTURED' && bookmarks && bookmarks.length > 0) {
       try {
-        const result = await chrome.runtime.sendMessage({ action: 'BOOKMARKS_CAPTURED', data: { bookmarks } }) as { added?: number };
-        if (result?.added === 0) {
-          consecutiveZeroAdds++;
-          if (consecutiveZeroAdds >= 2) stopEarly = true;
-        } else {
-          consecutiveZeroAdds = 0;
-        }
+        await chrome.runtime.sendMessage({ action: 'BOOKMARKS_CAPTURED', data: { bookmarks } });
       } catch (_) {}
     }
   });

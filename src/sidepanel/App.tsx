@@ -85,9 +85,17 @@ export default function App() {
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync complete
+  // Sync complete / aborted
   useEffect(() => {
     const handler = (msg: { action: string; data?: { stoppedEarly?: boolean } }) => {
+      if (msg.action === 'SYNC_ABORTED') {
+        if (syncPollRef.current) clearInterval(syncPollRef.current);
+        syncTabIdRef.current = null;
+        setIsSyncing(false);
+        setSyncCount(0);
+        loadData();
+        return;
+      }
       if (msg.action !== 'SCROLL_COMPLETE') return;
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
@@ -120,6 +128,7 @@ export default function App() {
       addToast('Could not open x.com', 'error'); return;
     }
     syncTabIdRef.current = tab.id;
+    await chrome.storage.local.set({ syncTabId: tab.id });
     setIsSyncing(true);
     setSyncCount(0);
     syncPollRef.current = setInterval(async () => {
@@ -138,7 +147,7 @@ export default function App() {
 
     if (tabId !== null) {
       chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
-      await chrome.storage.local.remove(['syncOverlayActive']);
+      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
       setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
       return;
     }
@@ -146,7 +155,7 @@ export default function App() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
     if (tab?.id) {
       chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
-      await chrome.storage.local.remove('syncOverlayActive');
+      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
       setTimeout(() => chrome.tabs.update(tab.id!, { url: 'https://x.com/home' }).catch(() => {}), 500);
     }
   };

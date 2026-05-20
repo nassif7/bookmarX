@@ -94,12 +94,25 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === 'SCROLL_COMPLETE') {
     // Open side panel synchronously before any awaits so the event context is preserved
     const windowId = _sender.tab?.windowId;
-    const tabId = _sender.tab?.id;
+    const senderTabId = _sender.tab?.id;
     if (windowId !== undefined) {
       chrome.sidePanel.open({ windowId }).catch(() => {});
     }
     (async () => {
       const stoppedEarly = !!(message.data as Record<string, unknown>)?.stoppedEarly;
+
+      const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await chrome.storage.local.get([
+        'onboardingSyncTabId', 'syncTabId', 'syncOverlayActive',
+      ]);
+
+      const isOnboardingTab = typeof onboardingSyncTabId === 'number' && onboardingSyncTabId === senderTabId;
+      const isRegularSyncTab = typeof syncTabId === 'number' && syncTabId === senderTabId && !!syncOverlayActive;
+
+      // Ignore stale SCROLL_COMPLETE from a previously cancelled sync tab
+      if (!isOnboardingTab && !isRegularSyncTab) {
+        sendResponse({ success: true });
+        return;
+      }
 
       // Prune bookmarks removed from X when the sync scrolled all the way to the end
       if (!stoppedEarly && syncSessionIds && syncSessionIds.size > 0) {
@@ -113,24 +126,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       syncSessionIds = null;
       await chrome.storage.local.remove('syncSessionCount');
 
-      const { onboardingSyncTabId, syncOverlayActive } = await chrome.storage.local.get(['onboardingSyncTabId', 'syncOverlayActive']);
-
-      if (typeof onboardingSyncTabId === 'number') {
+      if (isOnboardingTab) {
         // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open bookmarX →"
         await chrome.storage.local.set({ onboardingComplete: true });
         await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
-        chrome.tabs.sendMessage(onboardingSyncTabId, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
-      } else if (syncOverlayActive) {
+        chrome.tabs.sendMessage(onboardingSyncTabId as number, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
+      } else {
         // Regular sync with overlay finished
-        await chrome.storage.local.remove(['syncOverlayActive', 'returnTabId']);
+        await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'returnTabId']);
         // Notify the panel so it clears isSyncing
         chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly } }).catch(() => {});
-        if (tabId !== undefined) {
+        if (senderTabId !== undefined) {
           // Show done state in hint.ts overlay, then close the sync tab.
           // Closing the tab makes Chrome automatically focus the previous tab,
           // which has the side panel bound to it — no returnTabId needed.
-          chrome.tabs.sendMessage(tabId, { action: 'REGULAR_SYNC_COMPLETE' }).catch(() => {});
-          setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 1800);
+          chrome.tabs.sendMessage(senderTabId, { action: 'REGULAR_SYNC_COMPLETE' }).catch(() => {});
+          setTimeout(() => chrome.tabs.remove(senderTabId).catch(() => {}), 1800);
         }
       }
       sendResponse({ success: true });
@@ -174,10 +185,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     (async () => {
       const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
-      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive']);
+      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive', 'syncTabId', 'syncSessionCount']);
       if (typeof onboardingSyncTabId === 'number') {
         await chrome.storage.local.set({ onboardingComplete: true });
       }
+      // Notify the panel to clear isSyncing
+      chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' }).catch(() => {});
       if (tabId !== undefined) {
         setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
       }
@@ -677,5 +690,31 @@ async function getStats() {
     return { success: false, error: (error as Error).message };
   }
 }
+
+async function handleSyncTabGone(tabId: number) {
+  const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await chrome.storage.local.get([
+    'onboardingSyncTabId', 'syncTabId', 'syncOverlayActive',
+  ]);
+
+  if (typeof onboardingSyncTabId === 'number' && onboardingSyncTabId === tabId) {
+    syncSessionIds = null;
+    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: [] });
+    await chrome.storage.local.remove([
+      'onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll',
+      'onboardingComplete', 'syncSessionCount',
+    ]);
+    return;
+  }
+
+  if (typeof syncTabId === 'number' && syncTabId === tabId && syncOverlayActive) {
+    syncSessionIds = null;
+    await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
+    chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' }).catch(() => {});
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  handleSyncTabGone(tabId);
+});
 
 initializeStorage();
