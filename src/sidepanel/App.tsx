@@ -99,11 +99,16 @@ export default function App() {
       if (msg.action !== 'SCROLL_COMPLETE') return;
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
-      loadData().then(() => {
-        const label = msg.data?.stoppedEarly
-          ? 'Caught up — only new bookmarks fetched'
-          : 'Sync complete';
-        addToast(label, 'success');
+      loadData().then(async () => {
+        if (!msg.data?.stoppedEarly) {
+          const r = await chrome.storage.local.get('bookmarks');
+          const count = (r.bookmarks as unknown[] | undefined)?.length ?? 0;
+          if (count === 0) {
+            addToast('No bookmarks found — bookmark some posts on X first', 'error');
+            return;
+          }
+        }
+        addToast(msg.data?.stoppedEarly ? 'Caught up — only new bookmarks fetched' : 'Sync complete', 'success');
       });
     };
     chrome.runtime.onMessage.addListener(handler);

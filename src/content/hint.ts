@@ -283,22 +283,26 @@
 
     chrome.storage.local.get('bookmarks').then(({ bookmarks }) => {
       const n = (bookmarks as unknown[] ?? []).length;
+      const isEmpty = n === 0;
 
       spinnerWrap.innerHTML = '';
       Object.assign(spinnerWrap.style, {
         width: '56px', height: '56px',
-        background: 'rgba(16,185,129,0.12)',
-        border: '2px solid #10b981', borderRadius: '50%',
+        background: isEmpty ? 'rgba(113,118,123,0.12)' : 'rgba(16,185,129,0.12)',
+        border: `2px solid ${isEmpty ? '#71767b' : '#10b981'}`, borderRadius: '50%',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: '22px',
       });
-      spinnerWrap.textContent = '✓';
-      (spinnerWrap as HTMLElement).style.color = '#10b981';
+      spinnerWrap.textContent = isEmpty ? '🔖' : '✓';
+      (spinnerWrap as HTMLElement).style.color = isEmpty ? '#71767b' : '#10b981';
 
-      titleEl.textContent = `${n} bookmark${n !== 1 ? 's' : ''} synced!`;
-      titleEl.style.color = '#10b981';
+      titleEl.textContent = isEmpty ? 'No bookmarks found' : `${n} bookmark${n !== 1 ? 's' : ''} synced!`;
+      titleEl.style.color = isEmpty ? '#e7e9ea' : '#10b981';
       countEl.style.display = 'none';
-      hintEl.style.display = 'none';
+      hintEl.textContent = isEmpty
+        ? 'Start bookmarking posts on X and sync again.'
+        : '';
+      hintEl.style.display = isEmpty ? '' : 'none';
 
       const openBtn = document.createElement('button');
       openBtn.textContent = 'Open bookmarX →';
