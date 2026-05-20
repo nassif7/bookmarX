@@ -342,6 +342,24 @@ async function saveBookmarks(bookmarks: Bookmark[]) {
     for (const b of bookmarks) syncSessionIds.add(b.id);
     await chrome.storage.local.set({ syncSessionCount: syncSessionIds.size });
 
+    // Warn before hitting the quota wall (skip check if unlimitedStorage is active)
+    const hasUnlimited = await new Promise<boolean>(resolve =>
+      chrome.permissions.contains({ permissions: ['unlimitedStorage'] }, resolve)
+    );
+    if (!hasUnlimited) {
+      const used = await chrome.storage.local.getBytesInUse();
+      if (used > chrome.storage.local.QUOTA_BYTES * 0.9) {
+        chrome.runtime.sendMessage({ action: 'STORAGE_FULL' }).catch(() => {});
+        const { syncTabId } = await chrome.storage.local.get('syncTabId');
+        await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
+        if (typeof syncTabId === 'number') {
+          chrome.tabs.sendMessage(syncTabId, { action: 'STOP_SCROLL' }).catch(() => {});
+        }
+        syncSessionIds = null;
+        return { success: false, error: 'quota' };
+      }
+    }
+
     const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.TAGS, STORAGE_KEYS.CATEGORIES]);
     const existingBookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
@@ -389,7 +407,17 @@ async function saveBookmarks(bookmarks: Bookmark[]) {
     await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updatedBookmarks });
     return { success: true, added: newBookmarks.length };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    const errMsg = (error as Error).message ?? '';
+    if (errMsg.toLowerCase().includes('quota')) {
+      syncSessionIds = null;
+      const { syncTabId } = await chrome.storage.local.get('syncTabId');
+      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
+      if (typeof syncTabId === 'number') {
+        chrome.tabs.sendMessage(syncTabId, { action: 'STOP_SCROLL' }).catch(() => {});
+      }
+      chrome.runtime.sendMessage({ action: 'STORAGE_FULL' }).catch(() => {});
+    }
+    return { success: false, error: errMsg };
   }
 }
 

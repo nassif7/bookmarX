@@ -96,6 +96,15 @@ export default function App() {
         loadData();
         return;
       }
+      if (msg.action === 'STORAGE_FULL') {
+        if (syncPollRef.current) clearInterval(syncPollRef.current);
+        syncTabIdRef.current = null;
+        setIsSyncing(false);
+        setSyncCount(0);
+        loadData();
+        addToast('Storage full — export your bookmarks to free up space', 'error');
+        return;
+      }
       if (msg.action !== 'SCROLL_COMPLETE') return;
       if (syncPollRef.current) clearInterval(syncPollRef.current);
       setIsSyncing(false);
