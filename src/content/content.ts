@@ -100,11 +100,11 @@
 
   // Bridge: main-world postMessage → background
   // Signal injected.ts that we're ready — it will flush any bookmarks buffered before document_idle
-  window.postMessage({ source: 'bookmarx-content', action: 'READY' }, '*');
+  window.postMessage({ source: 'bookmarquee-content', action: 'READY' }, '*');
 
   window.addEventListener('message', async (event: MessageEvent) => {
     if (event.source !== window) return;
-    if (!event.data || event.data.source !== 'bookmarx-injected') return;
+    if (!event.data || event.data.source !== 'bookmarquee-injected') return;
 
     const { action, bookmarks } = event.data as { action: string; bookmarks?: unknown[] };
     if (action === 'BOOKMARKS_CAPTURED' && bookmarks && bookmarks.length > 0) {

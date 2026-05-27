@@ -2,3 +2,4 @@ firefox/
 node_modules/
 dist/
 .claude/
+*.zip

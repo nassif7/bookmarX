@@ -187,10 +187,10 @@
 
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window) return;
-    if (event.data?.source !== 'bookmarx-content' || event.data?.action !== 'READY') return;
+    if (event.data?.source !== 'bookmarquee-content' || event.data?.action !== 'READY') return;
     contentReady = true;
     for (const batch of earlyBuffer) {
-      window.postMessage({ source: 'bookmarx-injected', action: 'BOOKMARKS_CAPTURED', bookmarks: batch }, '*');
+      window.postMessage({ source: 'bookmarquee-injected', action: 'BOOKMARKS_CAPTURED', bookmarks: batch }, '*');
     }
     earlyBuffer.length = 0;
   });
@@ -200,7 +200,7 @@
       const bookmarks = processResponse(data);
 if (bookmarks.length > 0) {
         if (contentReady) {
-          window.postMessage({ source: 'bookmarx-injected', action: 'BOOKMARKS_CAPTURED', bookmarks }, '*');
+          window.postMessage({ source: 'bookmarquee-injected', action: 'BOOKMARKS_CAPTURED', bookmarks }, '*');
         } else {
           earlyBuffer.push(bookmarks);
         }
@@ -224,14 +224,14 @@ if (bookmarks.length > 0) {
   const originalSend = XMLHttpRequest.prototype.send;
 
   XMLHttpRequest.prototype.open = function (method: string, url: string | URL) {
-    (this as XMLHttpRequest & { _bookmarxUrl: string })._bookmarxUrl = url.toString();
+    (this as XMLHttpRequest & { _bookmarqueeUrl: string })._bookmarqueeUrl = url.toString();
     return originalOpen.apply(this, arguments as unknown as Parameters<typeof originalOpen>);
   };
 
   XMLHttpRequest.prototype.send = function () {
-    this.addEventListener('load', function (this: XMLHttpRequest & { _bookmarxUrl: string }) {
+    this.addEventListener('load', function (this: XMLHttpRequest & { _bookmarqueeUrl: string }) {
       try {
-        const url = this._bookmarxUrl || '';
+        const url = this._bookmarqueeUrl || '';
         if (isBookmarkEndpoint(url)) {
           const data = JSON.parse(this.responseText) as Record<string, unknown>;
           handleResponseData(url, data);

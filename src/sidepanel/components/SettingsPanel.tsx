@@ -139,7 +139,7 @@ export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccen
           </Section>
 
           {/* Support */}
-          <Section label="Support bookmarX">
+          <Section label="Support BookMarquee">
             <a
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border-x text-text-primary text-[14px] hover:bg-bg-hover transition-colors"
               href="https://ko-fi.com/nn498137"

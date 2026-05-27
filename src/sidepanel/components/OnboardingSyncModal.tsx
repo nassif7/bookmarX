@@ -35,7 +35,7 @@ export default function OnboardingSyncModal({ count, onCancel }: Props) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
           </svg>
-          <span className="font-bold text-[17px] tracking-tight">bookmarX</span>
+          <span className="font-bold text-[17px] tracking-tight">BookMarquee</span>
         </div>
 
         {/* Spinner */}
@@ -65,7 +65,7 @@ export default function OnboardingSyncModal({ count, onCancel }: Props) {
         <div className="w-full flex flex-col gap-3">
           <Step n={1} text="Opened x.com/bookmarks in a tab" done={true} />
           <Step n={2} text="Scrolling and capturing your bookmarks automatically" done={false} />
-          <Step n={3} text="bookmarX opens automatically when done" done={false} />
+          <Step n={3} text="BookMarquee opens automatically when done" done={false} />
         </div>
 
         {/* Divider */}

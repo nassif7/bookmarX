@@ -127,7 +127,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await chrome.storage.local.remove('syncSessionCount');
 
       if (isOnboardingTab) {
-        // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open bookmarX →"
+        // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open BookMarquee →"
         await chrome.storage.local.set({ onboardingComplete: true });
         await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
         chrome.tabs.sendMessage(onboardingSyncTabId as number, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});

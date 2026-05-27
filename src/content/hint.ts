@@ -36,7 +36,7 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d9bf0">
         <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
       </svg>
-      <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">bookmarX</span>
+      <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">BookMarquee</span>
     `;
 
     const iconEl = document.createElement('div');
@@ -169,7 +169,7 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d9bf0">
       <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
     </svg>
-    <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">bookmarX</span>
+    <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">BookMarquee</span>
   `;
 
   // Spinner
@@ -305,7 +305,7 @@
       hintEl.style.display = isEmpty ? '' : 'none';
 
       const openBtn = document.createElement('button');
-      openBtn.textContent = 'Open bookmarX →';
+      openBtn.textContent = 'Open BookMarquee →';
       Object.assign(openBtn.style, {
         background: '#e7e9ea', border: 'none',
         borderRadius: '50px', padding: '10px 24px',
