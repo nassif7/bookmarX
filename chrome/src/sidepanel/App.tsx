@@ -1,0 +1,352 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
+import { sendMessage } from './lib/chrome';
+import { darkenHex, hexToRgba } from './lib/utils';
+import SyncOverlay from './components/SyncOverlay';
+import SettingsPanel from './components/SettingsPanel';
+import CollectionsPanel from './components/CollectionsPanel';
+import CategoryModal from './components/CategoryModal';
+import BookmarkDetailModal from './components/BookmarkDetailModal';
+import ToastContainer from './components/ToastContainer';
+import ResponsiveShell from './components/ResponsiveShell';
+
+const DEFAULT_ACCENT = '#1d9bf0';
+
+export default function App() {
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [settings, setSettings] = useState<AppSettings>({ theme: 'system', accent: DEFAULT_ACCENT });
+  const [activeCategory, setActiveCategory] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [accountFilter, setAccountFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncCount, setSyncCount] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showCollections, setShowCollections] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [detailBookmark, setDetailBookmark] = useState<Bookmark | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const syncTabIdRef = useRef<number | null>(null);
+  const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const addToast = useCallback((message: string, type: ToastItem['type'] = 'success') => {
+    const id = Date.now().toString();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
+  }, []);
+
+  const applyTheme = useCallback((theme: string) => {
+    const root = document.documentElement;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+    root.classList.toggle('dark', isDark);
+  }, []);
+
+  const applyAccent = useCallback((color: string) => {
+    const root = document.documentElement;
+    root.style.setProperty('--accent', color);
+    root.style.setProperty('--accent-hover', darkenHex(color, 18));
+    root.style.setProperty('--accent-muted', hexToRgba(color, 0.12));
+  }, []);
+
+  const loadData = useCallback(async () => {
+    const [br, cr, tr] = await Promise.all([
+      sendMessage<{ bookmarks: Bookmark[] }>({ action: 'GET_BOOKMARKS', data: {} }),
+      sendMessage<{ categories: Category[] }>({ action: 'GET_CATEGORIES', data: {} }),
+      sendMessage<{ tags: Tag[] }>({ action: 'GET_TAGS', data: {} }),
+    ]);
+    setBookmarks(br.bookmarks ?? []);
+    setCategories(cr.categories ?? []);
+    setTags(tr.tags ?? []);
+  }, []);
+
+  // Init on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const { appSettings } = await chrome.storage.local.get('appSettings');
+        const s: AppSettings = appSettings ?? { theme: 'system', accent: DEFAULT_ACCENT };
+        setSettings(s);
+        applyTheme(s.theme);
+        applyAccent(s.accent);
+        await loadData();
+      } catch {
+        // background not ready yet — panel still shows (empty state)
+      }
+      setReady(true);
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sync complete / aborted
+  useEffect(() => {
+    const handler = (msg: { action: string; data?: { stoppedEarly?: boolean } }) => {
+      if (msg.action === 'SYNC_ABORTED') {
+        if (syncPollRef.current) clearInterval(syncPollRef.current);
+        syncTabIdRef.current = null;
+        setIsSyncing(false);
+        setSyncCount(0);
+        loadData();
+        return;
+      }
+      if (msg.action === 'STORAGE_FULL') {
+        if (syncPollRef.current) clearInterval(syncPollRef.current);
+        syncTabIdRef.current = null;
+        setIsSyncing(false);
+        setSyncCount(0);
+        loadData();
+        addToast('Storage full — export your bookmarks to free up space', 'error');
+        return;
+      }
+      if (msg.action !== 'SCROLL_COMPLETE') return;
+      if (syncPollRef.current) clearInterval(syncPollRef.current);
+      setIsSyncing(false);
+      loadData().then(async () => {
+        if (!msg.data?.stoppedEarly) {
+          const r = await chrome.storage.local.get('bookmarks');
+          const count = (r.bookmarks as unknown[] | undefined)?.length ?? 0;
+          if (count === 0) {
+            addToast('No bookmarks found — bookmark some posts on X first', 'error');
+            return;
+          }
+        }
+        addToast(msg.data?.stoppedEarly ? 'Caught up — only new bookmarks fetched' : 'Sync complete', 'success');
+      });
+    };
+    chrome.runtime.onMessage.addListener(handler);
+    return () => chrome.runtime.onMessage.removeListener(handler);
+  }, [loadData, addToast]);
+
+  useEffect(() => { applyTheme(settings.theme); }, [settings.theme, applyTheme]);
+  useEffect(() => { applyAccent(settings.accent); }, [settings.accent, applyAccent]);
+
+  const saveSettings = async (patch: Partial<AppSettings>) => {
+    const updated = { ...settings, ...patch };
+    setSettings(updated);
+    await chrome.storage.local.set({ appSettings: updated });
+  };
+
+  const startSync = async () => {
+    if (isSyncing) return;
+    await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
+    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
+    if (!tab?.id) {
+      await chrome.storage.local.remove(['pendingAutoScroll', 'syncOverlayActive']);
+      addToast('Could not open x.com', 'error'); return;
+    }
+    syncTabIdRef.current = tab.id;
+    await chrome.storage.local.set({ syncTabId: tab.id });
+    setIsSyncing(true);
+    setSyncCount(0);
+    syncPollRef.current = setInterval(async () => {
+      const r = await chrome.storage.local.get('syncSessionCount');
+      setSyncCount((r.syncSessionCount as number | undefined) ?? 0);
+      loadData();
+    }, 1000);
+  };
+
+  const stopSync = async () => {
+    if (syncPollRef.current) clearInterval(syncPollRef.current);
+    setIsSyncing(false);
+    loadData();
+
+    const tabId = syncTabIdRef.current;
+    syncTabIdRef.current = null;
+
+    if (tabId !== null) {
+      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
+      setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
+      return;
+    }
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
+    if (tab?.id) {
+      chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
+      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
+      setTimeout(() => chrome.tabs.update(tab.id!, { url: 'https://x.com/home' }).catch(() => {}), 500);
+    }
+  };
+
+  const applyBaseFilters = (list: Bookmark[]): Bookmark[] => {
+    if (activeCategory === 'uncategorized') list = list.filter(b => !b.categoryId);
+    else if (activeCategory) list = list.filter(b => b.categoryId === activeCategory);
+    if (accountFilter) list = list.filter(b => b.syncedByHandles?.includes(accountFilter));
+    if (typeFilter) list = list.filter(b => b.mediaType === typeFilter);
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(b =>
+        b.text?.toLowerCase().includes(q) ||
+        b.authorName?.toLowerCase().includes(q) ||
+        b.authorHandle?.toLowerCase().includes(q) ||
+        b.hashtags?.some(h => h.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  };
+
+  const getFilteredBookmarks = (): Bookmark[] => {
+    let list = applyBaseFilters(bookmarks);
+    if (tagFilter) list = list.filter(b => b.tagIds?.includes(tagFilter));
+    return list;
+  };
+
+  const openCategoryModal = (cat: Category | null = null) => {
+    setEditingCategory(cat);
+    setShowCategoryModal(true);
+  };
+
+  const saveCategory = async (data: { name: string; color: string; keywords: string[] }) => {
+    if (editingCategory) {
+      await sendMessage({ action: 'UPDATE_CATEGORY', data: { id: editingCategory.id, updates: data } });
+      addToast('Collection updated', 'success');
+    } else {
+      await sendMessage({ action: 'ADD_CATEGORY', data: { category: data } });
+      addToast('Collection created', 'success');
+    }
+    setShowCategoryModal(false);
+    await loadData();
+  };
+
+  const deleteCategory = async (id: string) => {
+    await sendMessage({ action: 'DELETE_CATEGORY', data: { id } });
+    if (activeCategory === id) setActiveCategory('');
+    addToast('Collection deleted', 'success');
+    await loadData();
+  };
+
+  const assignCategory = async (bookmarkId: string, categoryId: string | null) => {
+    await sendMessage({ action: 'ASSIGN_CATEGORY', data: { bookmarkId, categoryId } });
+    await loadData();
+    setDetailBookmark(prev => prev?.id === bookmarkId ? { ...prev, categoryId } : prev);
+    const name = categoryId ? categories.find(c => c.id === categoryId)?.name : null;
+    addToast(name ? `Moved to "${name}"` : 'Removed from collection', 'success');
+  };
+
+  const exportBookmarks = async (format: 'json' | 'csv') => {
+    const r = await sendMessage<{ success: boolean; data: string; filename: string }>({
+      action: 'EXPORT_BOOKMARKS', data: { format },
+    });
+    if (!r.success) { addToast('Export failed', 'error'); return; }
+    const blob = new Blob([r.data], { type: format === 'json' ? 'application/json' : 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    addToast(`Exported as ${format.toUpperCase()}`, 'success');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (!Array.isArray(data)) { addToast('Invalid file — expected a JSON array', 'error'); return; }
+      const r = await sendMessage<{ success: boolean; added: number; skipped: number; error?: string }>({
+        action: 'IMPORT_BOOKMARKS', data: { bookmarks: data },
+      });
+      if (!r.success) { addToast(r.error ?? 'Import failed', 'error'); return; }
+      await loadData();
+      const msg = `Imported ${r.added} bookmark${r.added !== 1 ? 's' : ''}` +
+        (r.skipped > 0 ? ` · ${r.skipped} already existed` : '');
+      addToast(msg, 'success');
+    } catch {
+      addToast('Could not read file — make sure it is a valid JSON export', 'error');
+    }
+  };
+
+  const createCategoryForDetail = async (data: { name: string; color: string; keywords: string[] }): Promise<Category> => {
+    const r = await sendMessage<{ category: Category }>({ action: 'ADD_CATEGORY', data: { category: data } });
+    addToast('Collection created', 'success');
+    await loadData();
+    return r.category;
+  };
+
+  if (!ready) return null;
+
+  const filtered = getFilteredBookmarks();
+  void tags;
+
+  return (
+    <div className="h-screen w-full bg-bg-base text-text-primary overflow-hidden flex flex-col">
+      <div className="flex-1 min-h-0">
+        <ResponsiveShell
+          bookmarks={filtered}
+          allBookmarks={bookmarks}
+          categories={categories}
+          activeCategory={activeCategory}
+          searchQuery={searchQuery}
+          typeFilter={typeFilter}
+          isSyncing={isSyncing}
+          onSearch={setSearchQuery}
+          accountFilter={accountFilter}
+          onAccountFilter={setAccountFilter}
+          onCategoryChange={(cat) => { setActiveCategory(cat); setTagFilter(''); }}
+          onTypeFilter={setTypeFilter}
+          onSync={startSync}
+          onExport={() => exportBookmarks('json')}
+          onImport={handleImport}
+          onBookmarkClick={(id) => {
+            const b = bookmarks.find(x => x.id === id);
+            if (b) setDetailBookmark(b);
+          }}
+          onManageCollections={() => setShowCollections(true)}
+          onNewCollection={() => openCategoryModal(null)}
+          onSettings={() => setShowSettings(true)}
+          onEditCategory={openCategoryModal}
+          onDeleteCategory={(cat) => deleteCategory(cat.id)}
+        />
+      </div>
+      {isSyncing && (
+        <SyncOverlay count={syncCount} onStop={stopSync} />
+      )}
+      {showSettings && (
+        <SettingsPanel
+          theme={settings.theme}
+          accent={settings.accent}
+          onClose={() => setShowSettings(false)}
+          onTheme={(t) => saveSettings({ theme: t as AppSettings['theme'] })}
+          onAccent={(c) => saveSettings({ accent: c })}
+          onSync={() => { setShowSettings(false); startSync(); }}
+          onExportJson={() => { setShowSettings(false); exportBookmarks('json'); }}
+          onExportCsv={() => { setShowSettings(false); exportBookmarks('csv'); }}
+          onImport={handleImport}
+          onManage={() => { setShowSettings(false); setShowCollections(true); }}
+        />
+      )}
+      {showCollections && (
+        <CollectionsPanel
+          categories={categories}
+          bookmarks={bookmarks}
+          onClose={() => setShowCollections(false)}
+          onAdd={() => openCategoryModal()}
+          onEdit={openCategoryModal}
+          onDelete={deleteCategory}
+        />
+      )}
+      {showCategoryModal && (
+        <CategoryModal
+          category={editingCategory}
+          onClose={() => setShowCategoryModal(false)}
+          onSave={saveCategory}
+        />
+      )}
+      {detailBookmark && (
+        <BookmarkDetailModal
+          bookmark={detailBookmark}
+          categories={categories}
+          tags={tags}
+          onClose={() => setDetailBookmark(null)}
+          onAssignCategory={assignCategory}
+          onCreateCategory={createCategoryForDetail}
+        />
+      )}
+      <ToastContainer toasts={toasts} />
+    </div>
+  );
+}

@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Light (default) ───────────────────────────────── */
+:root {
+  --bg-base:      #ffffff;
+  --bg-card:      #ffffff;
+  --bg-hover:     rgba(0, 0, 0, 0.03);
+  --bg-input:     #eff3f4;
+  --border-x:     #eff3f4;
+  --text-primary: #0f1419;
+  --text-muted:   #536471;
+  --bg-blur:      rgba(255, 255, 255, 0.85);
+}
+
+/* ── Dark ──────────────────────────────────────────── */
+.dark {
+  --bg-base:      #000000;
+  --bg-card:      #16181c;
+  --bg-hover:     rgba(255, 255, 255, 0.03);
+  --bg-input:     #202327;
+  --border-x:     #2f3336;
+  --text-primary: #e7e9ea;
+  --text-muted:   #71767b;
+  --bg-blur:      rgba(0, 0, 0, 0.85);
+}
