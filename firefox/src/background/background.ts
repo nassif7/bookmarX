@@ -55,32 +55,43 @@ const STORAGE_KEYS = {
   TAGS: 'tags',
 } as const;
 
+// In Firefox, chrome.storage.local.get/set/remove called without a callback return undefined,
+// not a Promise. Always use these callback-based wrappers instead.
+function storageGet(keys: string | string[]): Promise<Record<string, unknown>> {
+  return new Promise(resolve => chrome.storage.local.get(keys, r => resolve(r ?? {})));
+}
+function storageSet(items: Record<string, unknown>): Promise<void> {
+  return new Promise(resolve => chrome.storage.local.set(items, () => resolve()));
+}
+function storageRemove(keys: string | string[]): Promise<void> {
+  return new Promise(resolve => chrome.storage.local.remove(keys as string[], () => resolve()));
+}
+
 // Accumulates IDs seen during a sync; used to prune deleted bookmarks on full sync
 let syncSessionIds: Set<string> | null = null;
 let syncSessionHandle: string | null = null;
 
 
 async function initializeStorage() {
-  const result = await chrome.storage.local.get([
+  const result = await storageGet([
     STORAGE_KEYS.BOOKMARKS,
     STORAGE_KEYS.CATEGORIES,
     STORAGE_KEYS.TAGS,
   ]);
-  if (!result[STORAGE_KEYS.BOOKMARKS]) await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: [] });
-  if (!result[STORAGE_KEYS.CATEGORIES]) await chrome.storage.local.set({ [STORAGE_KEYS.CATEGORIES]: [] });
-  if (!result[STORAGE_KEYS.TAGS]) await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: [] });
+  if (!result[STORAGE_KEYS.BOOKMARKS]) await storageSet({ [STORAGE_KEYS.BOOKMARKS]: [] });
+  if (!result[STORAGE_KEYS.CATEGORIES]) await storageSet({ [STORAGE_KEYS.CATEGORIES]: [] });
+  if (!result[STORAGE_KEYS.TAGS]) await storageSet({ [STORAGE_KEYS.TAGS]: [] });
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
   initializeStorage();
   if (details.reason === 'install') {
-    (async () => {
-      await chrome.storage.local.set({ pendingAutoScroll: true, isOnboardingSync: true });
-      const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true });
-      if (tab.id !== undefined) {
-        await chrome.storage.local.set({ onboardingSyncTabId: tab.id });
-      }
-    })();
+    storageSet({ pendingAutoScroll: true, isOnboardingSync: true }).then(() => {
+      chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }, (tab) => {
+        if (chrome.runtime.lastError || !tab?.id) return;
+        storageSet({ onboardingSyncTabId: tab.id });
+      });
+    });
   }
 });
 
@@ -90,7 +101,9 @@ chrome.runtime.onStartup.addListener(() => {
 
 // Firefox: open sidebar when toolbar button is clicked
 chrome.browserAction.onClicked.addListener(() => {
-  (browser as unknown as { sidebarAction: { toggle: () => void } }).sidebarAction.toggle();
+  try {
+    (browser as unknown as { sidebarAction: { toggle: () => void } }).sidebarAction.toggle();
+  } catch (_) {}
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -101,17 +114,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const windowId = _sender.tab?.windowId;
     const senderTabId = _sender.tab?.id;
     if (windowId !== undefined) {
-      (browser as unknown as { sidebarAction: { open: () => void } }).sidebarAction.open().catch(() => {});
     }
     (async () => {
       const stoppedEarly = !!(message.data as Record<string, unknown>)?.stoppedEarly;
 
-      const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await chrome.storage.local.get([
+      const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await storageGet([
         'onboardingSyncTabId', 'syncTabId', 'syncOverlayActive',
       ]);
+      console.log('[BM] SCROLL_COMPLETE received. senderTabId:', senderTabId, 'syncTabId:', syncTabId, 'syncOverlayActive:', syncOverlayActive, 'stoppedEarly:', stoppedEarly);
 
       const isOnboardingTab = typeof onboardingSyncTabId === 'number' && onboardingSyncTabId === senderTabId;
-      const isRegularSyncTab = typeof syncTabId === 'number' && syncTabId === senderTabId && !!syncOverlayActive;
+      // Accept SCROLL_COMPLETE if syncOverlayActive is set OR if there are accumulated
+      // bookmark IDs in memory (syncSessionIds) — the in-memory state is more reliable
+      // than storage in Firefox since storage.set callbacks can race with the scroll.
+      const isRegularSyncTab = !!syncOverlayActive || (syncSessionIds !== null && syncSessionIds.size > 0);
 
       // Ignore stale SCROLL_COMPLETE from a previously cancelled sync tab
       if (!isOnboardingTab && !isRegularSyncTab) {
@@ -121,7 +137,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       // Prune bookmarks removed from X when the sync scrolled all the way to the end
       if (!stoppedEarly && syncSessionIds && syncSessionIds.size > 0) {
-        const bResult = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+        const bResult = await storageGet(STORAGE_KEYS.BOOKMARKS);
         const all: Bookmark[] = bResult[STORAGE_KEYS.BOOKMARKS] || [];
         const handle = syncSessionHandle;
         const updated: Bookmark[] = [];
@@ -138,29 +154,29 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
         }
         if (updated.length !== all.length) {
-          await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updated });
+          await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
         }
       }
       syncSessionIds = null;
       syncSessionHandle = null;
-      await chrome.storage.local.remove('syncSessionCount');
+      await storageRemove('syncSessionCount');
 
       if (isOnboardingTab) {
         // Onboarding sync finished — show done state in hint.ts, wait for user to click "Open BookMarquee →"
-        await chrome.storage.local.set({ onboardingComplete: true });
-        await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync']);
-        chrome.tabs.sendMessage(onboardingSyncTabId as number, { action: 'ONBOARDING_COMPLETE' }).catch(() => {});
+        await storageSet({ onboardingComplete: true });
+        await storageRemove(['onboardingSyncTabId', 'isOnboardingSync']);
+        chrome.tabs.sendMessage(onboardingSyncTabId as number, { action: 'ONBOARDING_COMPLETE' })?.catch(() => {});
       } else {
         // Regular sync with overlay finished
-        await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'returnTabId']);
+        await storageRemove(['syncOverlayActive', 'syncTabId', 'returnTabId']);
         // Notify the panel so it clears isSyncing
-        chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly } }).catch(() => {});
+        chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly } })?.catch(() => {});
         if (senderTabId !== undefined) {
           // Show done state in hint.ts overlay, then close the sync tab.
           // Closing the tab makes Chrome automatically focus the previous tab,
           // which has the side panel bound to it — no returnTabId needed.
-          chrome.tabs.sendMessage(senderTabId, { action: 'REGULAR_SYNC_COMPLETE' }).catch(() => {});
-          setTimeout(() => chrome.tabs.remove(senderTabId).catch(() => {}), 1800);
+          chrome.tabs.sendMessage(senderTabId, { action: 'REGULAR_SYNC_COMPLETE' })?.catch(() => {});
+          setTimeout(() => chrome.tabs.remove(senderTabId)?.catch(() => {}), 1800);
         }
       }
       sendResponse({ success: true });
@@ -172,7 +188,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     syncSessionIds = null;
     syncSessionHandle = null;
     (async () => {
-      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete', 'syncOverlayActive']);
+      await storageRemove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete', 'syncOverlayActive']);
       sendResponse({ success: true });
     })();
     return true;
@@ -184,10 +200,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const tabId = _sender.tab?.id;
     (async () => {
       if (tabId !== undefined) {
-        chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+        chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' })?.catch(() => {});
       }
-      await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: [] });
-      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete']);
+      await storageSet({ [STORAGE_KEYS.BOOKMARKS]: [] });
+      await storageRemove(['onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll', 'onboardingComplete']);
       sendResponse({ success: true });
     })();
     return true;
@@ -200,21 +216,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const windowId = _sender.tab?.windowId;
     const tabId = _sender.tab?.id;
     if (windowId !== undefined) {
-      (browser as unknown as { sidebarAction: { open: () => void } }).sidebarAction.open().catch(() => {});
     }
     if (tabId !== undefined) {
-      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
+      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' })?.catch(() => {});
     }
     (async () => {
-      const { onboardingSyncTabId } = await chrome.storage.local.get('onboardingSyncTabId');
-      await chrome.storage.local.remove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive', 'syncTabId', 'syncSessionCount']);
+      const { onboardingSyncTabId } = await storageGet('onboardingSyncTabId');
+      await storageRemove(['onboardingSyncTabId', 'isOnboardingSync', 'syncOverlayActive', 'syncTabId', 'syncSessionCount']);
       if (typeof onboardingSyncTabId === 'number') {
-        await chrome.storage.local.set({ onboardingComplete: true });
+        await storageSet({ onboardingComplete: true });
       }
       // Notify the panel to clear isSyncing
-      chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' }).catch(() => {});
+      chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' })?.catch(() => {});
       if (tabId !== undefined) {
-        setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
+        setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' })?.catch(() => {}), 500);
       }
       sendResponse({ success: true });
     })();
@@ -225,11 +240,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const windowId = _sender.tab?.windowId;
     const tabId = _sender.tab?.id;
     if (windowId !== undefined) {
-      (browser as unknown as { sidebarAction: { open: () => void } }).sidebarAction.open().catch(() => {});
     }
     // Close the x.com onboarding tab after a short delay
     if (tabId !== undefined) {
-      setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 800);
+      setTimeout(() => chrome.tabs.remove(tabId)?.catch(() => {}), 800);
     }
     sendResponse({ success: true });
     return true;
@@ -275,7 +289,7 @@ function generateId(): string {
 
 async function importBookmarks(imported: Record<string, unknown>[]) {
   try {
-    const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES, STORAGE_KEYS.TAGS]);
+    const result = await storageGet([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES, STORAGE_KEYS.TAGS]);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
     const tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
@@ -336,7 +350,7 @@ async function importBookmarks(imported: Record<string, unknown>[]) {
       added++;
     }
 
-    await chrome.storage.local.set({
+    await storageSet({
       [STORAGE_KEYS.BOOKMARKS]: bookmarks,
       [STORAGE_KEYS.CATEGORIES]: categories,
       [STORAGE_KEYS.TAGS]: tags,
@@ -360,35 +374,23 @@ function autoCategorize(bookmark: Bookmark, categories: Category[]): string | nu
 }
 
 async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
+  console.log('[BM] saveBookmarks called, count:', bookmarks.length, 'handle:', syncedByHandle);
   try {
     if (!syncSessionIds) syncSessionIds = new Set();
     if (syncedByHandle) syncSessionHandle = syncedByHandle;
     for (const b of bookmarks) syncSessionIds.add(b.id);
-    await chrome.storage.local.set({ syncSessionCount: syncSessionIds.size });
+    await storageSet({ syncSessionCount: syncSessionIds.size });
+    console.log('[BM] syncSessionCount set to', syncSessionIds.size);
 
-    // Warn before hitting the quota wall (skip check if unlimitedStorage is active)
-    const hasUnlimited = await new Promise<boolean>(resolve =>
-      chrome.permissions.contains({ permissions: ['unlimitedStorage'] }, resolve)
-    );
-    if (!hasUnlimited) {
-      const used = await chrome.storage.local.getBytesInUse();
-      if (used > chrome.storage.local.QUOTA_BYTES * 0.9) {
-        chrome.runtime.sendMessage({ action: 'STORAGE_FULL' }).catch(() => {});
-        const { syncTabId } = await chrome.storage.local.get('syncTabId');
-        await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
-        if (typeof syncTabId === 'number') {
-          chrome.tabs.sendMessage(syncTabId, { action: 'STOP_SCROLL' }).catch(() => {});
-        }
-        syncSessionIds = null;
-        syncSessionHandle = null;
-        return { success: false, error: 'quota' };
-      }
-    }
+    // unlimitedStorage is a required permission in Firefox MV2 — chrome.permissions.contains
+    // can hang or return false for required (non-optional) permissions, so skip the quota check.
 
-    const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.TAGS, STORAGE_KEYS.CATEGORIES]);
-    const existingBookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
-    const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
-    let tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
+    const rawResult = await storageGet([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.TAGS, STORAGE_KEYS.CATEGORIES]);
+    const result = rawResult ?? {};
+    console.log('[BM] storage.get result type:', typeof rawResult, '— bookmarks count:', ((result[STORAGE_KEYS.BOOKMARKS] as unknown[]) ?? []).length);
+    const existingBookmarks: Bookmark[] = (result[STORAGE_KEYS.BOOKMARKS] as Bookmark[]) || [];
+    const categories: Category[] = (result[STORAGE_KEYS.CATEGORIES] as Category[]) || [];
+    let tags: Tag[] = (result[STORAGE_KEYS.TAGS] as Tag[]) || [];
 
     const newBookmarks: Bookmark[] = [];
     const updatedExisting = [...existingBookmarks];
@@ -427,7 +429,7 @@ async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
       }
     }
 
-    if (tagsChanged) await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: tags });
+    if (tagsChanged) await storageSet({ [STORAGE_KEYS.TAGS]: tags });
 
     for (const bookmark of newBookmarks) {
       if (!bookmark.categoryId) {
@@ -437,19 +439,21 @@ async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
     }
 
     const updatedBookmarks = [...updatedExisting, ...newBookmarks];
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updatedBookmarks });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updatedBookmarks });
+    console.log('[BM] saved', updatedBookmarks.length, 'bookmarks to storage (', newBookmarks.length, 'new)');
     return { success: true, added: newBookmarks.length };
   } catch (error) {
     const errMsg = (error as Error).message ?? '';
+    console.error('[BM] saveBookmarks error:', errMsg);
     if (errMsg.toLowerCase().includes('quota')) {
       syncSessionIds = null;
       syncSessionHandle = null;
-      const { syncTabId } = await chrome.storage.local.get('syncTabId');
-      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
+      const { syncTabId } = await storageGet('syncTabId');
+      await storageRemove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
       if (typeof syncTabId === 'number') {
-        chrome.tabs.sendMessage(syncTabId, { action: 'STOP_SCROLL' }).catch(() => {});
+        chrome.tabs.sendMessage(syncTabId, { action: 'STOP_SCROLL' })?.catch(() => {});
       }
-      chrome.runtime.sendMessage({ action: 'STORAGE_FULL' }).catch(() => {});
+      chrome.runtime.sendMessage({ action: 'STORAGE_FULL' })?.catch(() => {});
     }
     return { success: false, error: errMsg };
   }
@@ -457,7 +461,7 @@ async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
 
 async function getBookmarks(filters: { categoryId?: string; tagId?: string } = {}) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     let bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     if (filters.categoryId) bookmarks = bookmarks.filter(b => b.categoryId === filters.categoryId);
     if (filters.tagId) bookmarks = bookmarks.filter(b => b.tagIds?.includes(filters.tagId!));
@@ -470,11 +474,11 @@ async function getBookmarks(filters: { categoryId?: string; tagId?: string } = {
 
 async function addBookmark(bookmark: Bookmark) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     if (bookmarks.some(b => b.id === bookmark.id)) return { success: false, error: 'Bookmark already exists' };
     bookmarks.push(bookmark);
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
     return { success: true, bookmark };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -483,12 +487,12 @@ async function addBookmark(bookmark: Bookmark) {
 
 async function updateBookmark(id: string, updates: Partial<Bookmark>) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const index = bookmarks.findIndex(b => b.id === id);
     if (index === -1) return { success: false, error: 'Bookmark not found' };
     bookmarks[index] = { ...bookmarks[index], ...updates };
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
     return { success: true, bookmark: bookmarks[index] };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -497,9 +501,9 @@ async function updateBookmark(id: string, updates: Partial<Bookmark>) {
 
 async function deleteBookmark(id: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: bookmarks.filter(b => b.id !== id) });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: bookmarks.filter(b => b.id !== id) });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -508,7 +512,7 @@ async function deleteBookmark(id: string) {
 
 async function getCategories() {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.CATEGORIES);
+    const result = await storageGet(STORAGE_KEYS.CATEGORIES);
     return { success: true, categories: result[STORAGE_KEYS.CATEGORIES] || [] };
   } catch (error) {
     return { success: false, error: (error as Error).message, categories: [] };
@@ -517,7 +521,7 @@ async function getCategories() {
 
 async function addCategory(category: Omit<Category, 'id' | 'createdAt'>) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.CATEGORIES);
+    const result = await storageGet(STORAGE_KEYS.CATEGORIES);
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
     const newCategory: Category = {
       id: generateId(),
@@ -527,7 +531,7 @@ async function addCategory(category: Omit<Category, 'id' | 'createdAt'>) {
       createdAt: new Date().toISOString(),
     };
     categories.push(newCategory);
-    await chrome.storage.local.set({ [STORAGE_KEYS.CATEGORIES]: categories });
+    await storageSet({ [STORAGE_KEYS.CATEGORIES]: categories });
     return { success: true, category: newCategory };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -536,12 +540,12 @@ async function addCategory(category: Omit<Category, 'id' | 'createdAt'>) {
 
 async function updateCategory(id: string, updates: Partial<Category>) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.CATEGORIES);
+    const result = await storageGet(STORAGE_KEYS.CATEGORIES);
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
     const index = categories.findIndex(c => c.id === id);
     if (index === -1) return { success: false, error: 'Category not found' };
     categories[index] = { ...categories[index], ...updates };
-    await chrome.storage.local.set({ [STORAGE_KEYS.CATEGORIES]: categories });
+    await storageSet({ [STORAGE_KEYS.CATEGORIES]: categories });
     return { success: true, category: categories[index] };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -550,14 +554,14 @@ async function updateCategory(id: string, updates: Partial<Category>) {
 
 async function deleteCategory(id: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.CATEGORIES);
+    const result = await storageGet(STORAGE_KEYS.CATEGORIES);
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
-    await chrome.storage.local.set({ [STORAGE_KEYS.CATEGORIES]: categories.filter(c => c.id !== id) });
+    await storageSet({ [STORAGE_KEYS.CATEGORIES]: categories.filter(c => c.id !== id) });
 
-    const bookmarksResult = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const bookmarksResult = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = bookmarksResult[STORAGE_KEYS.BOOKMARKS] || [];
     const updated = bookmarks.map(b => b.categoryId === id ? { ...b, categoryId: null } : b);
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updated });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -566,7 +570,7 @@ async function deleteCategory(id: string) {
 
 async function getTags() {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.TAGS);
+    const result = await storageGet(STORAGE_KEYS.TAGS);
     return { success: true, tags: result[STORAGE_KEYS.TAGS] || [] };
   } catch (error) {
     return { success: false, error: (error as Error).message, tags: [] };
@@ -575,11 +579,11 @@ async function getTags() {
 
 async function addTag(tag: Omit<Tag, 'id' | 'createdAt'>) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.TAGS);
+    const result = await storageGet(STORAGE_KEYS.TAGS);
     const tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
     const newTag: Tag = { id: generateId(), name: tag.name, color: tag.color || '#10b981', createdAt: new Date().toISOString() };
     tags.push(newTag);
-    await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: tags });
+    await storageSet({ [STORAGE_KEYS.TAGS]: tags });
     return { success: true, tag: newTag };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -588,12 +592,12 @@ async function addTag(tag: Omit<Tag, 'id' | 'createdAt'>) {
 
 async function updateTag(id: string, updates: Partial<Tag>) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.TAGS);
+    const result = await storageGet(STORAGE_KEYS.TAGS);
     const tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
     const index = tags.findIndex(t => t.id === id);
     if (index === -1) return { success: false, error: 'Tag not found' };
     tags[index] = { ...tags[index], ...updates };
-    await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: tags });
+    await storageSet({ [STORAGE_KEYS.TAGS]: tags });
     return { success: true, tag: tags[index] };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -602,17 +606,17 @@ async function updateTag(id: string, updates: Partial<Tag>) {
 
 async function deleteTag(id: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.TAGS);
+    const result = await storageGet(STORAGE_KEYS.TAGS);
     const tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
-    await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: tags.filter(t => t.id !== id) });
+    await storageSet({ [STORAGE_KEYS.TAGS]: tags.filter(t => t.id !== id) });
 
-    const bookmarksResult = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const bookmarksResult = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = bookmarksResult[STORAGE_KEYS.BOOKMARKS] || [];
     const updated = bookmarks.map(b => ({
       ...b,
       tagIds: b.tagIds ? b.tagIds.filter(tid => tid !== id) : [],
     }));
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updated });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -625,13 +629,13 @@ async function assignCategory(bookmarkId: string, categoryId: string | null) {
 
 async function addTagToBookmark(bookmarkId: string, tagId: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const index = bookmarks.findIndex(b => b.id === bookmarkId);
     if (index === -1) return { success: false, error: 'Bookmark not found' };
     if (!bookmarks[index].tagIds) bookmarks[index].tagIds = [];
     if (!bookmarks[index].tagIds!.includes(tagId)) bookmarks[index].tagIds!.push(tagId);
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -640,12 +644,12 @@ async function addTagToBookmark(bookmarkId: string, tagId: string) {
 
 async function removeTagFromBookmark(bookmarkId: string, tagId: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const index = bookmarks.findIndex(b => b.id === bookmarkId);
     if (index === -1) return { success: false, error: 'Bookmark not found' };
     bookmarks[index].tagIds = (bookmarks[index].tagIds ?? []).filter(id => id !== tagId);
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: bookmarks });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -654,7 +658,7 @@ async function removeTagFromBookmark(bookmarkId: string, tagId: string) {
 
 async function recategorizeBookmarks() {
   try {
-    const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES]);
+    const result = await storageGet([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES]);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
     let changed = 0;
@@ -663,7 +667,7 @@ async function recategorizeBookmarks() {
       if (catId && b.categoryId !== catId) { changed++; return { ...b, categoryId: catId }; }
       return b;
     });
-    if (changed > 0) await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: updated });
+    if (changed > 0) await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
     return { success: true, changed };
   } catch (error) {
     return { success: false, error: (error as Error).message, changed: 0 };
@@ -673,9 +677,9 @@ async function recategorizeBookmarks() {
 async function exportBookmarks(format: 'json' | 'csv') {
   try {
     const [bookmarksResult, categoriesResult, tagsResult] = await Promise.all([
-      chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS),
-      chrome.storage.local.get(STORAGE_KEYS.CATEGORIES),
-      chrome.storage.local.get(STORAGE_KEYS.TAGS),
+      storageGet(STORAGE_KEYS.BOOKMARKS),
+      storageGet(STORAGE_KEYS.CATEGORIES),
+      storageGet(STORAGE_KEYS.TAGS),
     ]);
     const bookmarks: Bookmark[] = bookmarksResult[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = categoriesResult[STORAGE_KEYS.CATEGORIES] || [];
@@ -714,7 +718,7 @@ async function exportBookmarks(format: 'json' | 'csv') {
 
 async function searchBookmarks(query: string) {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.BOOKMARKS);
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
     let bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     if (query?.trim()) {
       const q = query.toLowerCase().trim();
@@ -735,7 +739,7 @@ async function searchBookmarks(query: string) {
 
 async function getStats() {
   try {
-    const result = await chrome.storage.local.get([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES, STORAGE_KEYS.TAGS]);
+    const result = await storageGet([STORAGE_KEYS.BOOKMARKS, STORAGE_KEYS.CATEGORIES, STORAGE_KEYS.TAGS]);
     const bookmarks: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
     const categories: Category[] = result[STORAGE_KEYS.CATEGORIES] || [];
     const tags: Tag[] = result[STORAGE_KEYS.TAGS] || [];
@@ -755,14 +759,14 @@ async function getStats() {
 }
 
 async function handleSyncTabGone(tabId: number) {
-  const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await chrome.storage.local.get([
+  const { onboardingSyncTabId, syncTabId, syncOverlayActive } = await storageGet([
     'onboardingSyncTabId', 'syncTabId', 'syncOverlayActive',
   ]);
 
   if (typeof onboardingSyncTabId === 'number' && onboardingSyncTabId === tabId) {
     syncSessionIds = null;
-    await chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: [] });
-    await chrome.storage.local.remove([
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: [] });
+    await storageRemove([
       'onboardingSyncTabId', 'isOnboardingSync', 'pendingAutoScroll',
       'onboardingComplete', 'syncSessionCount',
     ]);
@@ -771,8 +775,8 @@ async function handleSyncTabGone(tabId: number) {
 
   if (typeof syncTabId === 'number' && syncTabId === tabId && syncOverlayActive) {
     syncSessionIds = null;
-    await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
-    chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' }).catch(() => {});
+    await storageRemove(['syncOverlayActive', 'syncTabId', 'pendingAutoScroll', 'syncSessionCount']);
+    chrome.runtime.sendMessage({ action: 'SYNC_ABORTED' })?.catch(() => {});
   }
 }
 

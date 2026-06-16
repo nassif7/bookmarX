@@ -71,7 +71,7 @@ export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccen
               {(['light', 'system', 'dark'] as const).map(t => (
                 <button
                   key={t}
-                  className={`flex-1 py-2 text-[14px] transition-colors ${
+                  className={`flex-1 py-2 text-[14px] text-center transition-colors ${
                     theme === t
                       ? 'bg-text-primary text-bg-base font-semibold'
                       : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'

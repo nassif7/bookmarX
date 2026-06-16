@@ -152,13 +152,13 @@ export default function CategoryModal({ category, onClose, onSave }: Props) {
         {/* Footer */}
         <div className="flex gap-2 px-4 pb-4">
           <button
-            className="flex-1 py-2.5 rounded-full border border-border-x text-text-primary text-[14px] hover:bg-bg-hover transition-colors"
+            className="flex-1 py-2.5 rounded-full border border-border-x text-text-primary text-[14px] text-center hover:bg-bg-hover transition-colors"
             onClick={onClose}
           >
             Cancel
           </button>
           <button
-            className="flex-1 py-2.5 rounded-full bg-text-primary text-bg-base text-[14px] font-semibold hover:opacity-80 transition-opacity disabled:opacity-30"
+            className="flex-1 py-2.5 rounded-full bg-text-primary text-bg-base text-[14px] text-center font-semibold hover:opacity-80 transition-opacity disabled:opacity-30"
             onClick={handleSave}
             disabled={!name.trim()}
           >

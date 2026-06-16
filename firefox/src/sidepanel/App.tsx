@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
-import { sendMessage } from './lib/chrome';
+import { sendMessage, storageGet, storageSet, storageRemove } from './lib/chrome';
 import { darkenHex, hexToRgba } from './lib/utils';
 import SyncOverlay from './components/SyncOverlay';
 import SettingsPanel from './components/SettingsPanel';
@@ -60,20 +60,33 @@ export default function App() {
       sendMessage<{ categories: Category[] }>({ action: 'GET_CATEGORIES', data: {} }),
       sendMessage<{ tags: Tag[] }>({ action: 'GET_TAGS', data: {} }),
     ]);
-    setBookmarks(br.bookmarks ?? []);
-    setCategories(cr.categories ?? []);
-    setTags(tr.tags ?? []);
+    setBookmarks(br?.bookmarks ?? []);
+    setCategories(cr?.categories ?? []);
+    setTags(tr?.tags ?? []);
   }, []);
 
   // Init on mount
   useEffect(() => {
     (async () => {
       try {
-        const { appSettings } = await chrome.storage.local.get('appSettings');
+        const { appSettings, syncOverlayActive } = await storageGet(['appSettings', 'syncOverlayActive']);
         const s: AppSettings = appSettings ?? { theme: 'system', accent: DEFAULT_ACCENT };
         setSettings(s);
         applyTheme(s.theme);
         applyAccent(s.accent);
+        // Recover sync state BEFORE loadData — a messaging error in loadData must not prevent this
+        if (syncOverlayActive) {
+          setIsSyncing(true);
+          syncPollRef.current = setInterval(async () => {
+            const r = await storageGet('syncSessionCount');
+            setSyncCount((r.syncSessionCount as number | undefined) ?? 0);
+            loadData().catch(() => {});
+          }, 1000);
+        }
+      } catch {
+        // storage not ready
+      }
+      try {
         await loadData();
       } catch {
         // background not ready yet — panel still shows (empty state)
@@ -107,7 +120,7 @@ export default function App() {
       setIsSyncing(false);
       loadData().then(async () => {
         if (!msg.data?.stoppedEarly) {
-          const r = await chrome.storage.local.get('bookmarks');
+          const r = await storageGet('bookmarks');
           const count = (r.bookmarks as unknown[] | undefined)?.length ?? 0;
           if (count === 0) {
             addToast('No bookmarks found — bookmark some posts on X first', 'error');
@@ -127,26 +140,30 @@ export default function App() {
   const saveSettings = async (patch: Partial<AppSettings>) => {
     const updated = { ...settings, ...patch };
     setSettings(updated);
-    await chrome.storage.local.set({ appSettings: updated });
+    await storageSet({ appSettings: updated });
   };
 
   const startSync = async () => {
     if (isSyncing) return;
-    await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
-    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
-    if (!tab?.id) {
-      await chrome.storage.local.remove(['pendingAutoScroll', 'syncOverlayActive']);
-      addToast('Could not open x.com', 'error'); return;
-    }
-    syncTabIdRef.current = tab.id;
-    await chrome.storage.local.set({ syncTabId: tab.id });
+    await storageSet({ pendingAutoScroll: true, syncOverlayActive: true });
+
+    // Set up the sync UI state and poll BEFORE opening the tab. In Firefox the
+    // sidebar's JS context can be suspended the moment a new active tab gains
+    // focus, so anything after `await chrome.tabs.create` may never run.
     setIsSyncing(true);
     setSyncCount(0);
     syncPollRef.current = setInterval(async () => {
-      const r = await chrome.storage.local.get('syncSessionCount');
+      const r = await storageGet('syncSessionCount');
       setSyncCount((r.syncSessionCount as number | undefined) ?? 0);
-      loadData();
+      loadData().catch(() => {});
     }, 1000);
+
+    // Firefox tabs.create is callback-based in chrome.* — call with callback to get the tab ID.
+    chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }, (tab) => {
+      if (chrome.runtime.lastError || !tab?.id) return; // creation failed — poll still running, user can cancel
+      syncTabIdRef.current = tab.id;
+      storageSet({ syncTabId: tab.id }).catch(() => {});
+    });
   };
 
   const stopSync = async () => {
@@ -157,19 +174,20 @@ export default function App() {
     const tabId = syncTabIdRef.current;
     syncTabIdRef.current = null;
 
+    await storageRemove(['syncOverlayActive', 'syncTabId']);
+
     if (tabId !== null) {
-      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }).catch(() => {});
-      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
-      setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }).catch(() => {}), 500);
+      chrome.tabs.sendMessage(tabId, { action: 'STOP_SCROLL' }, () => { void chrome.runtime.lastError; });
+      setTimeout(() => chrome.tabs.update(tabId, { url: 'https://x.com/home' }, () => { void chrome.runtime.lastError; }), 500);
       return;
     }
 
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]);
-    if (tab?.id) {
-      chrome.tabs.sendMessage(tab.id, { action: 'STOP_SCROLL' }).catch(() => {});
-      await chrome.storage.local.remove(['syncOverlayActive', 'syncTabId']);
-      setTimeout(() => chrome.tabs.update(tab.id!, { url: 'https://x.com/home' }).catch(() => {}), 500);
-    }
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tid = tabs?.[0]?.id;
+      if (!tid) return;
+      chrome.tabs.sendMessage(tid, { action: 'STOP_SCROLL' }, () => { void chrome.runtime.lastError; });
+      setTimeout(() => chrome.tabs.update(tid, { url: 'https://x.com/home' }, () => { void chrome.runtime.lastError; }), 500);
+    });
   };
 
   const applyBaseFilters = (list: Bookmark[]): Bookmark[] => {
