@@ -149,10 +149,25 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
               <div className="flex flex-col gap-2">
                 {b.media.map((m, i) =>
                   m.type === 'photo' ? (
-                    <img key={i} src={m.url} alt="" className="w-full rounded-2xl border border-border-x object-contain max-h-[50vh]" />
+                    <img
+                      key={i}
+                      src={m.url}
+                      alt=""
+                      className="w-full rounded-2xl border border-border-x object-contain max-h-[50vh]"
+                      style={m.width && m.height ? { aspectRatio: `${m.width}/${m.height}` } : undefined}
+                    />
                   ) : (
-                    <video key={i} src={m.url} poster={m.thumb} controls className="w-full rounded-2xl max-h-[50vh]"
-                      loop={m.type === 'animated_gif'} autoPlay={m.type === 'animated_gif'} muted={m.type === 'animated_gif'} />
+                    <video
+                      key={i}
+                      src={m.url}
+                      poster={m.thumb}
+                      controls
+                      className="w-full rounded-2xl max-h-[50vh]"
+                      style={m.width && m.height ? { aspectRatio: `${m.width}/${m.height}` } : undefined}
+                      loop={m.type === 'animated_gif'}
+                      autoPlay={m.type === 'animated_gif'}
+                      muted={m.type === 'animated_gif'}
+                    />
                   )
                 )}
               </div>

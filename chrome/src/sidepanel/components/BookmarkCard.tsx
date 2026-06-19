@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ExternalLink, Image, PlayCircle, AlignLeft } from 'lucide-react';
 import { getInitials, stringToColor } from '@/lib/utils';
+import type { MediaItem, QuotedTweet } from '../../types';
 
 export interface BookmarkCardProps {
   id: string;
@@ -10,18 +11,12 @@ export interface BookmarkCardProps {
   text: string;
   tags: string[];
   date: string;
-  mediaUrls: string[];
+  media: MediaItem[];
   mediaType: 'photo' | 'video' | 'thread' | 'post';
   externalUrl: string;
   compact?: boolean;
   onClick?: () => void;
-  quotedTweet?: {
-    text: string;
-    authorName: string;
-    authorHandle: string;
-    authorAvatar?: string;
-    media?: Array<{ type: string; url: string; thumb?: string }>;
-  };
+  quotedTweet?: QuotedTweet;
 }
 
 function Avatar({ src, name, handle }: { src?: string; name: string; handle: string }) {
@@ -64,7 +59,7 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, mediaUrls, mediaType, externalUrl, onClick, quotedTweet }: BookmarkCardProps) {
+export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, media, mediaType, externalUrl, onClick, quotedTweet }: BookmarkCardProps) {
   return (
     <div
       className="border border-border-x rounded-xl bg-bg-card hover:bg-bg-hover cursor-pointer transition-colors group overflow-hidden mb-3 break-inside-avoid"
@@ -92,10 +87,15 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
       <p className="text-text-primary text-[15px] leading-[20px] px-4 pb-2 break-words">{text}</p>
 
       {/* Media */}
-      {mediaUrls.length > 0 && (
+      {media.length > 0 && (
         <div className="px-4 pb-2">
           <div className="rounded-xl overflow-hidden border border-border-x relative">
-            <img src={mediaUrls[0]} className="w-full" alt="" />
+            <img
+              src={media[0].thumb ?? media[0].url}
+              className="w-full"
+              alt=""
+              style={media[0].width && media[0].height ? { aspectRatio: `${media[0].width}/${media[0].height}` } : undefined}
+            />
             {mediaType === 'video' && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/20">
                 <div className="w-11 h-11 rounded-full bg-black/60 flex items-center justify-center">
@@ -103,9 +103,9 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
                 </div>
               </div>
             )}
-            {mediaUrls.length > 1 && (
+            {media.length > 1 && (
               <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[11px] px-1.5 py-0.5 rounded-full font-medium">
-                +{mediaUrls.length - 1} more
+                +{media.length - 1} more
               </div>
             )}
           </div>
@@ -126,6 +126,7 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
                 src={quotedTweet.media[0].thumb ?? quotedTweet.media[0].url}
                 className="w-full"
                 alt=""
+                style={quotedTweet.media[0].width && quotedTweet.media[0].height ? { aspectRatio: `${quotedTweet.media[0].width}/${quotedTweet.media[0].height}` } : undefined}
               />
             </div>
           )}

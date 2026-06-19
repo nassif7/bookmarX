@@ -1,9 +1,17 @@
+export interface MediaItem {
+  type: string;
+  url: string;
+  thumb?: string;
+  width?: number;
+  height?: number;
+}
+
 export interface QuotedTweet {
   text: string;
   authorName: string;
   authorHandle: string;
   authorAvatar?: string;
-  media?: Array<{ type: string; url: string; thumb?: string }>;
+  media?: MediaItem[];
 }
 
 export interface Bookmark {
@@ -15,7 +23,7 @@ export interface Bookmark {
   tweetUrl: string;
   dateBookmarked: string;
   createdAt: string;
-  media?: Array<{ type: string; url: string; thumb?: string }>;
+  media?: MediaItem[];
   mediaType: 'photo' | 'video' | 'thread' | 'post';
   hashtags?: string[];
   mentions?: string[];

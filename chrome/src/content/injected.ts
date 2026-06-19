@@ -21,12 +21,20 @@
       [];
   }
 
+  interface MediaItem {
+    type: string;
+    url: string;
+    thumb?: string;
+    width?: number;
+    height?: number;
+  }
+
   interface QuotedTweet {
     text: string;
     authorName: string;
     authorHandle: string;
     authorAvatar: string;
-    media?: Array<{ type: string; url: string; thumb?: string }>;
+    media?: MediaItem[];
   }
 
   interface ParsedBookmark {
@@ -37,7 +45,7 @@
     authorAvatar: string;
     tweetUrl: string;
     dateBookmarked: string;
-    media: Array<{ type: string; url: string; thumb?: string }>;
+    media: MediaItem[];
     mediaType: string;
     hashtags: string[];
     mentions: string[];
@@ -68,20 +76,28 @@
     ] as Array<Record<string, unknown>>;
 
     const seenMedia = new Set<string>();
-    const media: Array<{ type: string; url: string; thumb?: string }> = [];
+    const media: MediaItem[] = [];
     for (const m of mediaItems) {
       const thumb = (m.media_url_https || m.url) as string;
       if (seenMedia.has(thumb)) continue;
       seenMedia.add(thumb);
       const mType = m.type as string;
+      const origInfo = m.original_info as Record<string, number> | undefined;
       if (mType === 'video' || mType === 'animated_gif') {
-        const variants = ((m.video_info as Record<string, unknown> | undefined)?.variants as Array<{ content_type: string; url: string; bitrate?: number }> | undefined) ?? [];
+        const videoInfo = m.video_info as Record<string, unknown> | undefined;
+        const variants = (videoInfo?.variants as Array<{ content_type: string; url: string; bitrate?: number }> | undefined) ?? [];
         const best = variants
           .filter(v => v.content_type === 'video/mp4')
           .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
-        media.push({ type: mType, url: best?.url ?? thumb, thumb });
+        const aspectRatio = videoInfo?.aspect_ratio as [number, number] | undefined;
+        const item: MediaItem = { type: mType, url: best?.url ?? thumb, thumb };
+        if (aspectRatio) { item.width = aspectRatio[0]; item.height = aspectRatio[1]; }
+        media.push(item);
       } else {
-        media.push({ type: mType, url: thumb });
+        const item: MediaItem = { type: mType, url: thumb };
+        if (origInfo?.width) item.width = origInfo.width;
+        if (origInfo?.height) item.height = origInfo.height;
+        media.push(item);
       }
     }
 
@@ -112,19 +128,27 @@
           ...((qLegacy.extended_entities as Record<string, unknown[]> | undefined)?.media ?? []),
           ...((qLegacy.entities as Record<string, unknown[]> | undefined)?.media ?? []),
         ] as Array<Record<string, unknown>>;
-        const qMedia: Array<{ type: string; url: string; thumb?: string }> = [];
+        const qMedia: MediaItem[] = [];
         const qSeen = new Set<string>();
         for (const m of qMediaItems) {
           const thumb = (m.media_url_https || m.url) as string;
           if (qSeen.has(thumb)) continue;
           qSeen.add(thumb);
           const mType = m.type as string;
+          const origInfo = m.original_info as Record<string, number> | undefined;
           if (mType === 'video' || mType === 'animated_gif') {
-            const variants = ((m.video_info as Record<string, unknown> | undefined)?.variants as Array<{ content_type: string; url: string; bitrate?: number }> | undefined) ?? [];
+            const videoInfo = m.video_info as Record<string, unknown> | undefined;
+            const variants = (videoInfo?.variants as Array<{ content_type: string; url: string; bitrate?: number }> | undefined) ?? [];
             const best = variants.filter(v => v.content_type === 'video/mp4').sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
-            qMedia.push({ type: mType, url: best?.url ?? thumb, thumb });
+            const aspectRatio = videoInfo?.aspect_ratio as [number, number] | undefined;
+            const item: MediaItem = { type: mType, url: best?.url ?? thumb, thumb };
+            if (aspectRatio) { item.width = aspectRatio[0]; item.height = aspectRatio[1]; }
+            qMedia.push(item);
           } else {
-            qMedia.push({ type: mType, url: thumb });
+            const item: MediaItem = { type: mType, url: thumb };
+            if (origInfo?.width) item.width = origInfo.width;
+            if (origInfo?.height) item.height = origInfo.height;
+            qMedia.push(item);
           }
         }
         quotedTweet = {
