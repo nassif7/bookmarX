@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -28,4 +29,30 @@ export function darkenHex(hex: string, amount: number): string {
 export function hexToRgba(hex: string, alpha: number): string {
   const n = parseInt(hex.replace('#', ''), 16);
   return `rgba(${n >> 16},${(n >> 8) & 0xff},${n & 0xff},${alpha})`;
+}
+
+const URL_RE = /https?:\/\/[^\s]+/g;
+
+export function linkifyText(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  URL_RE.lastIndex = 0;
+  while ((match = URL_RE.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const url = match[0];
+    parts.push(
+      React.createElement('a', {
+        key: match.index,
+        href: url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        className: 'text-x-blue hover:underline break-all',
+        onClick: (e: React.MouseEvent) => e.stopPropagation(),
+      }, url)
+    );
+    last = match.index + url.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
 }

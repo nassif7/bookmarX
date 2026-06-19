@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { ExternalLink, Image, PlayCircle, AlignLeft } from 'lucide-react';
-import { getInitials, stringToColor } from '@/lib/utils';
+import { getInitials, stringToColor, linkifyText } from '@/lib/utils';
 import type { MediaItem, QuotedTweet } from '../../types';
 
 export interface BookmarkCardProps {
@@ -84,7 +84,7 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
       </div>
 
       {/* Text */}
-      <p className="text-text-primary text-[15px] leading-[20px] px-4 pb-2 break-words">{text}</p>
+      <p className="text-text-primary text-[15px] leading-[20px] px-4 pb-2 break-words">{linkifyText(text)}</p>
 
       {/* Media */}
       {media.length > 0 && (

@@ -286,7 +286,7 @@ export default function MagazineLayout({
                   text={b.text}
                   tags={b.hashtags ?? []}
                   date={new Date(b.dateBookmarked).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  mediaUrls={b.media?.map(m => m.thumb ?? m.url) ?? []}
+                  media={b.media ?? []}
                   mediaType={b.mediaType}
                   externalUrl={b.tweetUrl}
                   quotedTweet={b.quotedTweet}

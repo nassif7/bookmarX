@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Copy, Check, X, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import type { Bookmark, Category, Tag } from '../../types';
-import { getInitials, stringToColor } from '../lib/utils';
+import { getInitials, stringToColor, linkifyText } from '../lib/utils';
 import CategoryModal from './CategoryModal';
 
 interface Props {
@@ -142,17 +142,32 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
             </div>
 
             {/* Tweet text */}
-            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{b.text}</p>
+            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{linkifyText(b.text)}</p>
 
             {/* Media */}
             {b.media && b.media.length > 0 && (
               <div className="flex flex-col gap-2">
                 {b.media.map((m, i) =>
                   m.type === 'photo' ? (
-                    <img key={i} src={m.url} alt="" className="w-full rounded-2xl border border-border-x object-contain max-h-[50vh]" />
+                    <img
+                      key={i}
+                      src={m.url}
+                      alt=""
+                      className="w-full rounded-2xl border border-border-x object-contain max-h-[50vh]"
+                      style={m.width && m.height ? { aspectRatio: `${m.width}/${m.height}` } : undefined}
+                    />
                   ) : (
-                    <video key={i} src={m.url} poster={m.thumb} controls className="w-full rounded-2xl max-h-[50vh]"
-                      loop={m.type === 'animated_gif'} autoPlay={m.type === 'animated_gif'} muted={m.type === 'animated_gif'} />
+                    <video
+                      key={i}
+                      src={m.url}
+                      poster={m.thumb}
+                      controls
+                      className="w-full rounded-2xl max-h-[50vh]"
+                      style={m.width && m.height ? { aspectRatio: `${m.width}/${m.height}` } : undefined}
+                      loop={m.type === 'animated_gif'}
+                      autoPlay={m.type === 'animated_gif'}
+                      muted={m.type === 'animated_gif'}
+                    />
                   )
                 )}
               </div>

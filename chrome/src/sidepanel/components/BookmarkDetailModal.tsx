@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Copy, Check, X, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import type { Bookmark, Category, Tag } from '../../types';
-import { getInitials, stringToColor } from '../lib/utils';
+import { getInitials, stringToColor, linkifyText } from '../lib/utils';
 import CategoryModal from './CategoryModal';
 
 interface Props {
@@ -142,7 +142,7 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
             </div>
 
             {/* Tweet text */}
-            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{b.text}</p>
+            <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{linkifyText(b.text)}</p>
 
             {/* Media */}
             {b.media && b.media.length > 0 && (
