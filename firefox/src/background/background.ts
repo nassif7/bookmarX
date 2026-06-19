@@ -273,6 +273,7 @@ async function handleMessage(message: { action: string; data?: Record<string, un
     case 'ASSIGN_CATEGORY':    return assignCategory(data.bookmarkId as string, data.categoryId as string | null);
     case 'ADD_TAG_TO_BOOKMARK':    return addTagToBookmark(data.bookmarkId as string, data.tagId as string);
     case 'REMOVE_TAG_FROM_BOOKMARK': return removeTagFromBookmark(data.bookmarkId as string, data.tagId as string);
+    case 'REMOVE_ACCOUNT':     return removeAccount(data.handle as string);
     case 'EXPORT_BOOKMARKS':   return exportBookmarks(data.format as 'json' | 'csv');
     case 'IMPORT_BOOKMARKS':   return importBookmarks(data.bookmarks as Record<string, unknown>[]);
     case 'SEARCH_BOOKMARKS':   return searchBookmarks(data.query as string);
@@ -285,6 +286,26 @@ async function handleMessage(message: { action: string; data?: Record<string, un
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+}
+
+async function removeAccount(handle: string) {
+  try {
+    const result = await storageGet(STORAGE_KEYS.BOOKMARKS);
+    const all: Bookmark[] = result[STORAGE_KEYS.BOOKMARKS] || [];
+    const updated: Bookmark[] = [];
+    for (const b of all) {
+      if (!b.syncedByHandles?.includes(handle)) {
+        updated.push(b);
+      } else {
+        const remaining = b.syncedByHandles.filter(h => h !== handle);
+        if (remaining.length > 0) updated.push({ ...b, syncedByHandles: remaining });
+      }
+    }
+    await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
+    return { success: true, removed: all.length - updated.length };
+  } catch (e) {
+    return { success: false, error: String(e) };
+  }
 }
 
 async function importBookmarks(imported: Record<string, unknown>[]) {

@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { X, RefreshCw, FolderOpen, Download, Upload, Coffee } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { X, RefreshCw, FolderOpen, Download, Upload, Coffee, Trash2 } from 'lucide-react';
 
 const ACCENT_PRESETS = [
   { color: '#1d9bf0', label: 'Twitter Blue' },
@@ -15,6 +15,7 @@ const ACCENT_PRESETS = [
 interface Props {
   theme: string;
   accent: string;
+  accounts: string[];
   onClose: () => void;
   onTheme: (t: string) => void;
   onAccent: (c: string) => void;
@@ -23,6 +24,7 @@ interface Props {
   onExportCsv: () => void;
   onImport: (file: File) => void;
   onManage: () => void;
+  onRemoveAccount: (handle: string) => void;
 }
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
@@ -46,8 +48,9 @@ function ActionBtn({ onClick, icon, children }: { onClick: () => void; icon: Rea
   );
 }
 
-export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccent, onSync, onExportJson, onExportCsv, onImport, onManage }: Props) {
+export default function SettingsPanel({ theme, accent, accounts, onClose, onTheme, onAccent, onSync, onExportJson, onExportCsv, onImport, onManage, onRemoveAccount }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
   return (
     <div
@@ -71,7 +74,7 @@ export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccen
               {(['light', 'system', 'dark'] as const).map(t => (
                 <button
                   key={t}
-                  className={`flex-1 py-2 text-[14px] text-center transition-colors ${
+                  className={`flex-1 py-2 text-[14px] transition-colors flex items-center justify-center ${
                     theme === t
                       ? 'bg-text-primary text-bg-base font-semibold'
                       : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'
@@ -117,6 +120,47 @@ export default function SettingsPanel({ theme, accent, onClose, onTheme, onAccen
           <Section label="Sync bookmarks from X">
             <ActionBtn onClick={onSync} icon={<RefreshCw className="w-4 h-4" />}>Sync now</ActionBtn>
           </Section>
+
+          {/* Linked Accounts */}
+          {accounts.length > 0 && (
+            <Section label="Linked accounts">
+              {accounts.map(handle => {
+                const confirming = confirmRemove === handle;
+                return (
+                  <div key={handle} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border-x min-h-[44px]">
+                    {confirming ? (
+                      <>
+                        <span className="flex-1 text-text-muted text-[13px]">Delete all bookmarks from <span className="font-semibold text-text-primary">@{handle}</span>?</span>
+                        <button
+                          className="px-2.5 py-1 rounded-lg text-[12px] text-text-muted border border-border-x hover:bg-bg-hover transition-colors flex-shrink-0"
+                          onClick={() => setConfirmRemove(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="px-2.5 py-1 rounded-lg text-[12px] text-white bg-red-500 hover:bg-red-600 transition-colors font-semibold flex-shrink-0"
+                          onClick={() => { onRemoveAccount(handle); setConfirmRemove(null); onClose(); }}
+                        >
+                          Remove
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-x-blue flex-shrink-0" />
+                        <span className="flex-1 text-text-primary text-[14px] truncate">@{handle}</span>
+                        <button
+                          className="text-text-muted hover:text-red-500 transition-colors p-1 rounded-lg hover:bg-bg-hover flex-shrink-0"
+                          onClick={() => setConfirmRemove(handle)}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </Section>
+          )}
 
           {/* Collections */}
           <Section label="Collections">

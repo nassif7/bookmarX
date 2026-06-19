@@ -230,6 +230,13 @@ export default function App() {
     await loadData();
   };
 
+  const removeAccount = async (handle: string) => {
+    await sendMessage({ action: 'REMOVE_ACCOUNT', data: { handle } });
+    if (accountFilter === handle) setAccountFilter('');
+    addToast(`@${handle} removed`, 'success');
+    await loadData();
+  };
+
   const deleteCategory = async (id: string) => {
     await sendMessage({ action: 'DELETE_CATEGORY', data: { id } });
     if (activeCategory === id) setActiveCategory('');
@@ -327,6 +334,7 @@ export default function App() {
         <SettingsPanel
           theme={settings.theme}
           accent={settings.accent}
+          accounts={[...new Set(bookmarks.flatMap(b => b.syncedByHandles ?? []))]}
           onClose={() => setShowSettings(false)}
           onTheme={(t) => saveSettings({ theme: t as AppSettings['theme'] })}
           onAccent={(c) => saveSettings({ accent: c })}
@@ -335,6 +343,7 @@ export default function App() {
           onExportCsv={() => { setShowSettings(false); exportBookmarks('csv'); }}
           onImport={handleImport}
           onManage={() => { setShowSettings(false); setShowCollections(true); }}
+          onRemoveAccount={removeAccount}
         />
       )}
       {showCollections && (
