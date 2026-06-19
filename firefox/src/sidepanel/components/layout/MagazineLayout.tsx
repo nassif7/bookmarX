@@ -124,23 +124,34 @@ export default function MagazineLayout({
             return (
               <div className="border-t border-border-x flex-shrink-0">
                 <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wider px-4 pt-3 pb-1">Accounts</p>
-                {accounts.map(handle => (
-                  <button
-                    key={handle}
-                    className={`group flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors w-full ${
-                      accountFilter === handle
-                        ? 'font-bold text-text-primary bg-bg-hover'
-                        : 'font-medium text-text-muted hover:bg-bg-hover hover:text-text-primary'
-                    }`}
-                    onClick={() => onAccountFilter(accountFilter === handle ? '' : handle)}
-                  >
-                    <span className="w-2 h-2 rounded-full flex-shrink-0 bg-text-muted opacity-40" />
-                    <span className="flex-1 text-left truncate">@{handle}</span>
-                    <span className="text-text-muted text-[12px] tabular-nums">
-                      {forAccountCounts.filter(b => b.syncedByHandles?.includes(handle)).length}
-                    </span>
-                  </button>
-                ))}
+                {accounts.map(handle => {
+                  const active = accountFilter === handle;
+                  return (
+                    <button
+                      key={handle}
+                      className={`group flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors w-full rounded-lg mx-1 ${
+                        active
+                          ? 'font-bold text-x-blue bg-x-blue/10'
+                          : 'font-medium text-text-muted hover:bg-bg-hover hover:text-text-primary'
+                      }`}
+                      style={{ width: 'calc(100% - 8px)' }}
+                      onClick={() => onAccountFilter(active ? '' : handle)}
+                      title={active ? 'Click to remove filter' : `Filter by @${handle}`}
+                    >
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${active ? 'bg-x-blue' : 'bg-text-muted opacity-40'}`} />
+                      <span className="flex-1 text-left truncate">@{handle}</span>
+                      {active ? (
+                        <span className="text-x-blue text-[11px] font-semibold flex items-center gap-1">
+                          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+                        </span>
+                      ) : (
+                        <span className="text-text-muted text-[12px] tabular-nums">
+                          {forAccountCounts.filter(b => b.syncedByHandles?.includes(handle)).length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
                 <div className="px-3 pb-2" />
               </div>
             );
