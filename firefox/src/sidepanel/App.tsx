@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
 import { sendMessage, storageGet, storageSet, storageRemove } from './lib/chrome';
+import { trackEvent } from './lib/analytics';
 import { darkenHex, hexToRgba } from './lib/utils';
 import SyncOverlay from './components/SyncOverlay';
 import SettingsPanel from './components/SettingsPanel';
@@ -67,6 +68,7 @@ export default function App() {
 
   // Init on mount
   useEffect(() => {
+    trackEvent('extension_opened');
     (async () => {
       try {
         const { appSettings, syncOverlayActive } = await storageGet(['appSettings', 'syncOverlayActive']);
@@ -145,6 +147,7 @@ export default function App() {
 
   const startSync = async () => {
     if (isSyncing) return;
+    trackEvent('sync_started');
     await storageSet({ pendingAutoScroll: true, syncOverlayActive: true });
 
     // Set up the sync UI state and poll BEFORE opening the tab. In Firefox the
@@ -168,6 +171,7 @@ export default function App() {
 
   const stopSync = async () => {
     if (syncPollRef.current) clearInterval(syncPollRef.current);
+    trackEvent('sync_completed', { bookmark_count: syncCount });
     setIsSyncing(false);
     loadData();
 
@@ -233,6 +237,7 @@ export default function App() {
   const removeAccount = async (handle: string) => {
     await sendMessage({ action: 'REMOVE_ACCOUNT', data: { handle } });
     if (accountFilter === handle) setAccountFilter('');
+    trackEvent('account_removed');
     addToast(`@${handle} removed`, 'success');
     await loadData();
   };
@@ -253,6 +258,7 @@ export default function App() {
   };
 
   const exportBookmarks = async (format: 'json' | 'csv') => {
+    trackEvent('export_used', { format });
     const r = await sendMessage<{ success: boolean; data: string; filename: string }>({
       action: 'EXPORT_BOOKMARKS', data: { format },
     });
@@ -318,11 +324,11 @@ export default function App() {
           onImport={handleImport}
           onBookmarkClick={(id) => {
             const b = bookmarks.find(x => x.id === id);
-            if (b) setDetailBookmark(b);
+            if (b) { trackEvent('bookmark_opened', { media_type: b.mediaType }); setDetailBookmark(b); }
           }}
           onManageCollections={() => setShowCollections(true)}
           onNewCollection={() => openCategoryModal(null)}
-          onSettings={() => setShowSettings(true)}
+          onSettings={() => { setShowSettings(true); trackEvent('settings_opened'); }}
           onEditCategory={openCategoryModal}
           onDeleteCategory={(cat) => deleteCategory(cat.id)}
         />

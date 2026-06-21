@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "BookMarquee",
-  "version": "2.0.2",
+  "version": "2.0.4",
   "description": "Turn your X bookmarks into a searchable knowledge base. Collections, tags, smart filters, all local. No account, no server needed.",
   "browser_specific_settings": {
     "gecko": {
@@ -38,7 +38,8 @@
     "activeTab",
     "tabs",
     "https://x.com/*",
-    "https://twitter.com/*"
+    "https://twitter.com/*",
+    "https://www.google-analytics.com/"
   ],
   "background": {
     "scripts": ["background/background.ts"],
