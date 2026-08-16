@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import {
   Search, RefreshCw, Download, Upload, Plus, Settings, Trash2,
-  Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown,
+  Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown, BookmarkPlus, Pencil,
 } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
-import type { Bookmark, Category } from '../../../types';
+import type { Bookmark, Category, SavedSearch } from '../../../types';
 
 // width thresholds (this component only renders at width >= 640)
 // 640–767  → tablet: no sidebar, 2-col grid, button text visible
@@ -41,15 +41,23 @@ interface Props {
   onSettings: () => void;
   onEditCategory?: (cat: Category) => void;
   onDeleteCategory?: (cat: Category) => void;
+  savedSearches: SavedSearch[];
+  canSaveSearch: boolean;
+  onSaveSearch: () => void;
+  onApplySavedSearch: (s: SavedSearch) => void;
+  onRenameSavedSearch: (s: SavedSearch) => void;
+  onDeleteSavedSearch: (id: string) => void;
 }
 
 export default function MagazineLayout({
   bookmarks, allBookmarks, categories, activeCategory, accountFilter, searchQuery, typeFilter, isSyncing, width,
   onSearch, onCategoryChange, onAccountFilter, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
   onManageCollections, onNewCollection, onSettings, onEditCategory, onDeleteCategory,
+  savedSearches, canSaveSearch, onSaveSearch, onApplySavedSearch, onRenameSavedSearch, onDeleteSavedSearch,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingDeleteSearchId, setPendingDeleteSearchId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   const showSidebar = width >= 768;
@@ -157,6 +165,52 @@ export default function MagazineLayout({
             );
           })()}
 
+          {savedSearches.length > 0 && (
+            <div className="border-t border-border-x flex-shrink-0 overflow-y-auto">
+              <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wider px-4 pt-3 pb-1">Saved Searches</p>
+              {savedSearches.map(s => (
+                pendingDeleteSearchId === s.id ? (
+                  <div key={s.id} className="px-3 py-2.5 flex flex-col gap-2 border-b border-border-x">
+                    <p className="text-[12px] text-text-primary font-semibold truncate">Delete "{s.name}"?</p>
+                    <div className="flex gap-1.5">
+                      <button
+                        className="flex-1 py-1 rounded-lg border border-border-x text-[12px] text-text-muted hover:text-text-primary transition-colors"
+                        onClick={() => setPendingDeleteSearchId(null)}
+                      >Cancel</button>
+                      <button
+                        className="flex-1 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-[12px] text-red-500 font-semibold hover:bg-red-500/20 transition-colors"
+                        onClick={() => { setPendingDeleteSearchId(null); onDeleteSavedSearch(s.id); }}
+                      >Delete</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    key={s.id}
+                    className="group flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors w-full rounded-lg mx-1"
+                    style={{ width: 'calc(100% - 8px)' }}
+                    onClick={() => onApplySavedSearch(s)}
+                  >
+                    <Search className="w-3 h-3 flex-shrink-0" />
+                    <span className="flex-1 text-left truncate">{s.name}</span>
+                    <span
+                      className="opacity-0 group-hover:opacity-100 hover:text-text-primary transition-all flex-shrink-0"
+                      onClick={e => { e.stopPropagation(); onRenameSavedSearch(s); }}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </span>
+                    <span
+                      className="opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all flex-shrink-0"
+                      onClick={e => { e.stopPropagation(); setPendingDeleteSearchId(s.id); }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                )
+              ))}
+              <div className="px-3 pb-2" />
+            </div>
+          )}
+
           <div className="p-3 border-t border-border-x flex-shrink-0">
             <button
               className="p-2 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
@@ -206,6 +260,17 @@ export default function MagazineLayout({
                 onChange={e => onSearch(e.target.value)}
               />
             </div>
+
+            {/* Save search */}
+            {canSaveSearch && (
+              <button
+                className="flex items-center justify-center h-9 w-9 rounded-xl border border-border-x text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors flex-shrink-0"
+                onClick={onSaveSearch}
+                title="Save this search"
+              >
+                <BookmarkPlus className="w-4 h-4" />
+              </button>
+            )}
 
             {/* Sync */}
             <button

@@ -49,6 +49,23 @@ export interface Tag {
   createdAt: string;
 }
 
+// A snapshot of filter state, not a live reference — if the referenced collection/tag/account
+// is deleted later, the saved search just matches nothing for that piece instead of erroring.
+export interface SavedSearchFilters {
+  query: string;
+  categoryId: string;
+  tagId: string;
+  mediaType: string;
+  accountHandle: string;
+}
+
+export interface SavedSearch {
+  id: string;
+  name: string;
+  createdAt: string;
+  filters: SavedSearchFilters;
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system';
   accent: string;

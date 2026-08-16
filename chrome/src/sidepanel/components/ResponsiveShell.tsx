@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import CompactLayout from './layout/CompactLayout';
 import MagazineLayout from './layout/MagazineLayout';
-import type { Bookmark, Category } from '../../types';
+import type { Bookmark, Category, SavedSearch } from '../../types';
 
 // < 640  → CompactLayout (no sidebar, 1-col cards)
 // ≥ 640  → MagazineLayout (adapts internally)
@@ -28,6 +28,12 @@ export interface ShellProps {
   onSettings: () => void;
   onEditCategory?: (cat: Category) => void;
   onDeleteCategory?: (cat: Category) => void;
+  savedSearches: SavedSearch[];
+  canSaveSearch: boolean;
+  onSaveSearch: () => void;
+  onApplySavedSearch: (s: SavedSearch) => void;
+  onRenameSavedSearch: (s: SavedSearch) => void;
+  onDeleteSavedSearch: (id: string) => void;
 }
 
 export default function ResponsiveShell(props: ShellProps) {

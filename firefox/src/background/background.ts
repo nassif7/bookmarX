@@ -62,10 +62,28 @@ interface Tag {
   createdAt: string;
 }
 
+// A snapshot of filter state, not a live reference — if the referenced collection/tag/account
+// is deleted later, the saved search just matches nothing for that piece instead of erroring.
+interface SavedSearchFilters {
+  query: string;
+  categoryId: string;
+  tagId: string;
+  mediaType: string;
+  accountHandle: string;
+}
+
+interface SavedSearch {
+  id: string;
+  name: string;
+  createdAt: string;
+  filters: SavedSearchFilters;
+}
+
 const STORAGE_KEYS = {
   BOOKMARKS: 'bookmarks',
   CATEGORIES: 'categories',
   TAGS: 'tags',
+  SAVED_SEARCHES: 'savedSearches',
 } as const;
 
 // In Firefox, chrome.storage.local.get/set/remove called without a callback return undefined,
@@ -90,10 +108,12 @@ async function initializeStorage() {
     STORAGE_KEYS.BOOKMARKS,
     STORAGE_KEYS.CATEGORIES,
     STORAGE_KEYS.TAGS,
+    STORAGE_KEYS.SAVED_SEARCHES,
   ]);
   if (!result[STORAGE_KEYS.BOOKMARKS]) await storageSet({ [STORAGE_KEYS.BOOKMARKS]: [] });
   if (!result[STORAGE_KEYS.CATEGORIES]) await storageSet({ [STORAGE_KEYS.CATEGORIES]: [] });
   if (!result[STORAGE_KEYS.TAGS]) await storageSet({ [STORAGE_KEYS.TAGS]: [] });
+  if (!result[STORAGE_KEYS.SAVED_SEARCHES]) await storageSet({ [STORAGE_KEYS.SAVED_SEARCHES]: [] });
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -283,6 +303,10 @@ async function handleMessage(message: { action: string; data?: Record<string, un
     case 'ADD_TAG':            return addTag(data.tag as Omit<Tag, 'id' | 'createdAt'>);
     case 'UPDATE_TAG':         return updateTag(data.id as string, data.updates as Partial<Tag>);
     case 'DELETE_TAG':         return deleteTag(data.id as string);
+    case 'GET_SAVED_SEARCHES': return getSavedSearches();
+    case 'ADD_SAVED_SEARCH':   return addSavedSearch(data.name as string, data.filters as SavedSearchFilters);
+    case 'UPDATE_SAVED_SEARCH': return updateSavedSearch(data.id as string, data.updates as Partial<Pick<SavedSearch, 'name' | 'filters'>>);
+    case 'DELETE_SAVED_SEARCH': return deleteSavedSearch(data.id as string);
     case 'ASSIGN_CATEGORY':    return assignCategory(data.bookmarkId as string, data.categoryId as string | null);
     case 'ADD_TAG_TO_BOOKMARK':    return addTagToBookmark(data.bookmarkId as string, data.tagId as string);
     case 'REMOVE_TAG_FROM_BOOKMARK': return removeTagFromBookmark(data.bookmarkId as string, data.tagId as string);
@@ -659,6 +683,58 @@ async function deleteTag(id: string) {
       tagIds: b.tagIds ? b.tagIds.filter(tid => tid !== id) : [],
     }));
     await storageSet({ [STORAGE_KEYS.BOOKMARKS]: updated });
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+async function getSavedSearches() {
+  try {
+    const result = await storageGet(STORAGE_KEYS.SAVED_SEARCHES);
+    return { success: true, savedSearches: result[STORAGE_KEYS.SAVED_SEARCHES] || [] };
+  } catch (error) {
+    return { success: false, error: (error as Error).message, savedSearches: [] };
+  }
+}
+
+async function addSavedSearch(name: string, filters: SavedSearchFilters) {
+  try {
+    const result = await storageGet(STORAGE_KEYS.SAVED_SEARCHES);
+    const savedSearches: SavedSearch[] = result[STORAGE_KEYS.SAVED_SEARCHES] || [];
+    const newSavedSearch: SavedSearch = {
+      id: generateId(),
+      name,
+      createdAt: new Date().toISOString(),
+      filters,
+    };
+    savedSearches.push(newSavedSearch);
+    await storageSet({ [STORAGE_KEYS.SAVED_SEARCHES]: savedSearches });
+    return { success: true, savedSearch: newSavedSearch };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+async function updateSavedSearch(id: string, updates: Partial<Pick<SavedSearch, 'name' | 'filters'>>) {
+  try {
+    const result = await storageGet(STORAGE_KEYS.SAVED_SEARCHES);
+    const savedSearches: SavedSearch[] = result[STORAGE_KEYS.SAVED_SEARCHES] || [];
+    const index = savedSearches.findIndex(s => s.id === id);
+    if (index === -1) return { success: false, error: 'Saved search not found' };
+    savedSearches[index] = { ...savedSearches[index], ...updates };
+    await storageSet({ [STORAGE_KEYS.SAVED_SEARCHES]: savedSearches });
+    return { success: true, savedSearch: savedSearches[index] };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+async function deleteSavedSearch(id: string) {
+  try {
+    const result = await storageGet(STORAGE_KEYS.SAVED_SEARCHES);
+    const savedSearches: SavedSearch[] = result[STORAGE_KEYS.SAVED_SEARCHES] || [];
+    await storageSet({ [STORAGE_KEYS.SAVED_SEARCHES]: savedSearches.filter(s => s.id !== id) });
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };

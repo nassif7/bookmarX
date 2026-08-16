@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { X, RefreshCw, FolderOpen, Download, Upload, Coffee, Trash2 } from 'lucide-react';
+import { X, RefreshCw, FolderOpen, Download, Upload, Coffee, Trash2, Search } from 'lucide-react';
 
 const ACCENT_PRESETS = [
   { color: '#1d9bf0', label: 'Twitter Blue' },
@@ -24,6 +24,7 @@ interface Props {
   onExportCsv: () => void;
   onImport: (file: File) => void;
   onManage: () => void;
+  onManageSavedSearches: () => void;
   onRemoveAccount: (handle: string) => void;
 }
 
@@ -48,7 +49,7 @@ function ActionBtn({ onClick, icon, children }: { onClick: () => void; icon: Rea
   );
 }
 
-export default function SettingsPanel({ theme, accent, accounts, onClose, onTheme, onAccent, onSync, onExportJson, onExportCsv, onImport, onManage, onRemoveAccount }: Props) {
+export default function SettingsPanel({ theme, accent, accounts, onClose, onTheme, onAccent, onSync, onExportJson, onExportCsv, onImport, onManage, onManageSavedSearches, onRemoveAccount }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
@@ -165,6 +166,11 @@ export default function SettingsPanel({ theme, accent, accounts, onClose, onThem
           {/* Collections */}
           <Section label="Collections">
             <ActionBtn onClick={onManage} icon={<FolderOpen className="w-4 h-4" />}>Manage collections</ActionBtn>
+          </Section>
+
+          {/* Saved Searches */}
+          <Section label="Saved Searches">
+            <ActionBtn onClick={onManageSavedSearches} icon={<Search className="w-4 h-4" />}>Manage saved searches</ActionBtn>
           </Section>
 
           {/* Export */}

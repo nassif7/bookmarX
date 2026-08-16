@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Search, RefreshCw, Download, Upload, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown, Plus, Settings } from 'lucide-react';
+import { Search, RefreshCw, Download, Upload, Image, PlayCircle, AlignLeft, LayoutGrid, ChevronDown, Plus, Settings, BookmarkPlus } from 'lucide-react';
 import BookmarkCard from '@/components/BookmarkCard';
 import type { Bookmark, Category } from '../../../types';
 
@@ -29,12 +29,14 @@ interface Props {
   onManageCollections: () => void;
   onNewCollection?: () => void;
   onSettings: () => void;
+  canSaveSearch: boolean;
+  onSaveSearch: () => void;
 }
 
 export default function CompactLayout({
   bookmarks, allBookmarks, categories, activeCategory, searchQuery, typeFilter, isSyncing, width,
   onSearch, onCategoryChange, onTypeFilter, onSync, onExport, onImport, onBookmarkClick,
-  onNewCollection, onSettings,
+  onNewCollection, onSettings, canSaveSearch, onSaveSearch,
 }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -51,8 +53,8 @@ export default function CompactLayout({
         style={{ background: 'var(--bg-blur)' }}
       >
         {/* Search */}
-        <div className="px-3 pt-3 pb-2">
-          <div className="relative" data-tour="search">
+        <div className="px-3 pt-3 pb-2 flex items-center gap-2">
+          <div className="relative flex-1 min-w-0" data-tour="search">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
             <input
               className="w-full h-9 pl-9 pr-3 rounded-xl text-[14px] text-text-primary placeholder-text-muted outline-none border border-border-x focus:border-x-blue transition-colors"
@@ -62,6 +64,15 @@ export default function CompactLayout({
               onChange={e => onSearch(e.target.value)}
             />
           </div>
+          {canSaveSearch && (
+            <button
+              className="flex-shrink-0 flex items-center justify-center h-9 w-9 rounded-xl border border-border-x text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
+              onClick={onSaveSearch}
+              title="Save this search"
+            >
+              <BookmarkPlus className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Collection dropdown + add button */}

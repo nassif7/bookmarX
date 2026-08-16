@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Fuse from 'fuse.js';
-import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
+import type { AppSettings, Bookmark, Category, SavedSearch, SavedSearchFilters, Tag, ToastItem } from '../types';
 import { sendMessage, storageGet, storageSet, storageRemove } from './lib/chrome';
 import { trackEvent } from './lib/analytics';
 import { darkenHex, hexToRgba } from './lib/utils';
@@ -9,6 +9,8 @@ import SettingsPanel from './components/SettingsPanel';
 import CollectionsPanel from './components/CollectionsPanel';
 import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
+import SavedSearchModal from './components/SavedSearchModal';
+import SavedSearchesPanel from './components/SavedSearchesPanel';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
 
@@ -34,6 +36,7 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ theme: 'system', accent: DEFAULT_ACCENT });
   const [activeCategory, setActiveCategory] = useState('');
   const [tagFilter, setTagFilter] = useState('');
@@ -48,6 +51,9 @@ export default function App() {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [detailBookmark, setDetailBookmark] = useState<Bookmark | null>(null);
+  const [showSavedSearches, setShowSavedSearches] = useState(false);
+  const [showSaveSearchModal, setShowSaveSearchModal] = useState(false);
+  const [renamingSavedSearch, setRenamingSavedSearch] = useState<SavedSearch | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const syncTabIdRef = useRef<number | null>(null);
   const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -73,14 +79,16 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(async () => {
-    const [br, cr, tr] = await Promise.all([
+    const [br, cr, tr, sr] = await Promise.all([
       sendMessage<{ bookmarks: Bookmark[] }>({ action: 'GET_BOOKMARKS', data: {} }),
       sendMessage<{ categories: Category[] }>({ action: 'GET_CATEGORIES', data: {} }),
       sendMessage<{ tags: Tag[] }>({ action: 'GET_TAGS', data: {} }),
+      sendMessage<{ savedSearches: SavedSearch[] }>({ action: 'GET_SAVED_SEARCHES', data: {} }),
     ]);
     setBookmarks(br?.bookmarks ?? []);
     setCategories(cr?.categories ?? []);
     setTags(tr?.tags ?? []);
+    setSavedSearches(sr?.savedSearches ?? []);
   }, []);
 
   // Init on mount
@@ -235,6 +243,26 @@ export default function App() {
     return list;
   };
 
+  const hasActiveFilters = !!(searchQuery || activeCategory || tagFilter || typeFilter || accountFilter);
+
+  const currentSearchFilters = (): SavedSearchFilters => ({
+    query: searchQuery,
+    categoryId: activeCategory,
+    tagId: tagFilter,
+    mediaType: typeFilter,
+    accountHandle: accountFilter,
+  });
+
+  const applySavedSearch = (s: SavedSearch) => {
+    setSearchQuery(s.filters.query);
+    setActiveCategory(s.filters.categoryId);
+    setTagFilter(s.filters.tagId);
+    setTypeFilter(s.filters.mediaType);
+    setAccountFilter(s.filters.accountHandle);
+    setShowSavedSearches(false);
+    trackEvent('saved_search_applied');
+  };
+
   const openCategoryModal = (cat: Category | null = null) => {
     setEditingCategory(cat);
     setShowCategoryModal(true);
@@ -273,6 +301,28 @@ export default function App() {
     setDetailBookmark(prev => prev?.id === bookmarkId ? { ...prev, categoryId } : prev);
     const name = categoryId ? categories.find(c => c.id === categoryId)?.name : null;
     addToast(name ? `Moved to "${name}"` : 'Removed from collection', 'success');
+  };
+
+  const saveCurrentSearch = async (name: string) => {
+    await sendMessage({ action: 'ADD_SAVED_SEARCH', data: { name, filters: currentSearchFilters() } });
+    trackEvent('saved_search_created');
+    setShowSaveSearchModal(false);
+    addToast('Search saved', 'success');
+    await loadData();
+  };
+
+  const renameSavedSearch = async (name: string) => {
+    if (!renamingSavedSearch) return;
+    await sendMessage({ action: 'UPDATE_SAVED_SEARCH', data: { id: renamingSavedSearch.id, updates: { name } } });
+    setRenamingSavedSearch(null);
+    addToast('Saved search renamed', 'success');
+    await loadData();
+  };
+
+  const deleteSavedSearch = async (id: string) => {
+    await sendMessage({ action: 'DELETE_SAVED_SEARCH', data: { id } });
+    addToast('Saved search deleted', 'success');
+    await loadData();
   };
 
   const exportBookmarks = async (format: 'json' | 'csv') => {
@@ -349,6 +399,12 @@ export default function App() {
           onSettings={() => { setShowSettings(true); trackEvent('settings_opened'); }}
           onEditCategory={openCategoryModal}
           onDeleteCategory={(cat) => deleteCategory(cat.id)}
+          savedSearches={savedSearches}
+          canSaveSearch={hasActiveFilters}
+          onSaveSearch={() => setShowSaveSearchModal(true)}
+          onApplySavedSearch={applySavedSearch}
+          onRenameSavedSearch={(s) => setRenamingSavedSearch(s)}
+          onDeleteSavedSearch={deleteSavedSearch}
         />
       </div>
       {isSyncing && (
@@ -367,6 +423,7 @@ export default function App() {
           onExportCsv={() => { setShowSettings(false); exportBookmarks('csv'); }}
           onImport={handleImport}
           onManage={() => { setShowSettings(false); setShowCollections(true); }}
+          onManageSavedSearches={() => { setShowSettings(false); setShowSavedSearches(true); }}
           onRemoveAccount={removeAccount}
         />
       )}
@@ -385,6 +442,32 @@ export default function App() {
           category={editingCategory}
           onClose={() => setShowCategoryModal(false)}
           onSave={saveCategory}
+        />
+      )}
+      {showSavedSearches && (
+        <SavedSearchesPanel
+          savedSearches={savedSearches}
+          categories={categories}
+          tags={tags}
+          onClose={() => setShowSavedSearches(false)}
+          onApply={applySavedSearch}
+          onRename={(s) => setRenamingSavedSearch(s)}
+          onDelete={deleteSavedSearch}
+        />
+      )}
+      {showSaveSearchModal && (
+        <SavedSearchModal
+          title="Save Search"
+          onClose={() => setShowSaveSearchModal(false)}
+          onSave={saveCurrentSearch}
+        />
+      )}
+      {renamingSavedSearch && (
+        <SavedSearchModal
+          title="Rename Saved Search"
+          initialName={renamingSavedSearch.name}
+          onClose={() => setRenamingSavedSearch(null)}
+          onSave={renameSavedSearch}
         />
       )}
       {detailBookmark && (
