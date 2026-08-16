@@ -25,6 +25,7 @@ interface Bookmark {
   categoryId?: string | null;
   tagIds?: string[];
   syncedByHandles?: string[];
+  status?: 'unavailable';
   quotedTweet?: {
     text: string;
     authorName: string;
@@ -32,6 +33,18 @@ interface Bookmark {
     authorAvatar?: string;
     media?: Array<{ type: string; url: string; thumb?: string }>;
   };
+}
+
+// Placeholder captured for a bookmarked tweet that's no longer available on X
+// (deleted, suspended account, etc.) — carries no tweet content, only an id.
+interface UnavailableTweetMarker {
+  id: string;
+  unavailable: true;
+  reason: string;
+}
+
+function isUnavailableMarker(b: Bookmark | UnavailableTweetMarker): b is UnavailableTweetMarker {
+  return (b as UnavailableTweetMarker).unavailable === true;
 }
 
 interface Category {
@@ -87,7 +100,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   initializeStorage();
   if (details.reason === 'install') {
     storageSet({ pendingAutoScroll: true, isOnboardingSync: true }).then(() => {
-      chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }, (tab) => {
+      chrome.tabs.create({ url: 'https://x.com/i/history', active: true }, (tab) => {
         if (chrome.runtime.lastError || !tab?.id) return;
         storageSet({ onboardingSyncTabId: tab.id });
       });
@@ -257,7 +270,7 @@ async function handleMessage(message: { action: string; data?: Record<string, un
   const { action, data = {} } = message;
 
   switch (action) {
-    case 'BOOKMARKS_CAPTURED': return saveBookmarks(data.bookmarks as Bookmark[], data.syncedByHandle as string | undefined);
+    case 'BOOKMARKS_CAPTURED': return saveBookmarks(data.bookmarks as Array<Bookmark | UnavailableTweetMarker>, data.syncedByHandle as string | undefined);
     case 'GET_BOOKMARKS':      return getBookmarks(data);
     case 'ADD_BOOKMARK':       return addBookmark(data.bookmark as Bookmark);
     case 'UPDATE_BOOKMARK':    return updateBookmark(data.id as string, data.updates as Partial<Bookmark>);
@@ -394,7 +407,7 @@ function autoCategorize(bookmark: Bookmark, categories: Category[]): string | nu
   return null;
 }
 
-async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
+async function saveBookmarks(bookmarks: Array<Bookmark | UnavailableTweetMarker>, syncedByHandle?: string) {
   console.log('[BM] saveBookmarks called, count:', bookmarks.length, 'handle:', syncedByHandle);
   try {
     if (!syncSessionIds) syncSessionIds = new Set();
@@ -418,6 +431,14 @@ async function saveBookmarks(bookmarks: Bookmark[], syncedByHandle?: string) {
 
     for (const b of bookmarks) {
       const idx = updatedExisting.findIndex(eb => eb.id === b.id);
+
+      if (isUnavailableMarker(b)) {
+        // Only annotate a bookmark we already captured — never create a new one
+        // from a marker, and never run it through tagging/auto-categorization.
+        if (idx !== -1) updatedExisting[idx] = { ...updatedExisting[idx], status: 'unavailable' };
+        continue;
+      }
+
       if (idx === -1) {
         if (syncedByHandle) b.syncedByHandles = [syncedByHandle];
         newBookmarks.push(b);

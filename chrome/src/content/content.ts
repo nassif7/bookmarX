@@ -8,8 +8,12 @@
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
+  function isBookmarksPath(pathname: string): boolean {
+    return pathname.startsWith('/i/bookmarks') || pathname.startsWith('/i/history');
+  }
+
   function clickBookmarksLink(): boolean {
-    const link = document.querySelector<HTMLAnchorElement>('a[href="/i/bookmarks"]');
+    const link = document.querySelector<HTMLAnchorElement>('a[href="/i/bookmarks"], a[href="/i/history"]');
     if (link) { link.click(); return true; }
     return false;
   }
@@ -17,7 +21,7 @@
   async function waitForBookmarksPage(maxMs = 6000): Promise<boolean> {
     const deadline = Date.now() + maxMs;
     while (Date.now() < deadline) {
-      if (window.location.pathname.startsWith('/i/bookmarks')) return true;
+      if (isBookmarksPath(window.location.pathname)) return true;
       await sleep(300);
     }
     return false;
@@ -38,7 +42,7 @@
     stopEarly = false;
 
     while (unchangedRuns < 4 && !stopEarly) {
-      if (!window.location.pathname.startsWith('/i/bookmarks')) { stopEarly = true; break; }
+      if (!isBookmarksPath(window.location.pathname)) { stopEarly = true; break; }
       window.scrollTo(0, document.documentElement.scrollHeight);
       await sleep(1800);
       const newHeight = document.documentElement.scrollHeight;
@@ -49,7 +53,7 @@
 
     chrome.runtime.sendMessage({ action: 'SCROLL_COMPLETE', data: { stoppedEarly: stopEarly } }).catch(() => {});
 
-    if (window.location.pathname.startsWith('/i/bookmarks')) {
+    if (isBookmarksPath(window.location.pathname)) {
       const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
       if (!isOnboardingSync && !syncOverlayActive) {
         const homeUrl = window.location.hostname.includes('x.com') ? 'https://x.com/' : 'https://twitter.com/home';
@@ -62,11 +66,11 @@
   async function startAutoScroll(): Promise<void> {
     if (autoScrollActive) return;
 
-    if (!window.location.pathname.startsWith('/i/bookmarks')) {
+    if (!isBookmarksPath(window.location.pathname)) {
       const clicked = clickBookmarksLink();
       if (!clicked) {
         await chrome.storage.local.set({ pendingAutoScroll: true });
-        window.location.href = 'https://x.com/i/bookmarks';
+        window.location.href = 'https://x.com/i/history';
         return;
       }
       const arrived = await waitForBookmarksPage();
@@ -85,7 +89,7 @@
 
   // Resume after hard navigation
   (async () => {
-    if (window.location.pathname.startsWith('/i/bookmarks')) {
+    if (isBookmarksPath(window.location.pathname)) {
       const result = await chrome.storage.local.get('pendingAutoScroll');
       if (result.pendingAutoScroll) {
         await chrome.storage.local.remove('pendingAutoScroll');

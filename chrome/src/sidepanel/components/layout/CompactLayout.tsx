@@ -186,6 +186,7 @@ export default function CompactLayout({
             mediaType={b.mediaType}
             externalUrl={b.tweetUrl}
             quotedTweet={b.quotedTweet}
+            status={b.status}
             onClick={() => onBookmarkClick(b.id)}
           />
         ))}

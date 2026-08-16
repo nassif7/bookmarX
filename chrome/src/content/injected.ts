@@ -53,14 +53,46 @@
     quotedTweet?: QuotedTweet;
   }
 
-  function parseTweet(tweetResult: Record<string, unknown> | null | undefined): ParsedBookmark | null {
+  // Placeholder for a bookmarked tweet that's no longer available on X (deleted, suspended
+  // account, etc.) — X returns a tombstone object instead of real tweet data for these.
+  interface UnavailableTweetMarker {
+    id: string;
+    unavailable: true;
+    reason: string;
+  }
+
+  function extractTweetIdFromEntryId(entryId: string | undefined): string | undefined {
+    return entryId?.match(/tweet-(\d+)/)?.[1];
+  }
+
+  function parseTweet(tweetResult: Record<string, unknown> | null | undefined, entryId?: string): ParsedBookmark | UnavailableTweetMarker | null {
     if (!tweetResult) return null;
 
-    const tweet = (tweetResult.__typename === 'TweetWithVisibilityResults'
+    const isVisibilityWrapped = tweetResult.__typename === 'TweetWithVisibilityResults';
+    const tweetCandidate = (isVisibilityWrapped
       ? (tweetResult as Record<string, unknown>).tweet
-      : tweetResult) as Record<string, unknown> | null;
+      : tweetResult) as Record<string, unknown> | null | undefined;
 
-    if (!tweet || tweet.__typename !== 'Tweet') return null;
+    // Tweets nested under TweetWithVisibilityResults don't carry __typename at all,
+    // so validate those by shape (rest_id + legacy) instead of requiring __typename === 'Tweet'.
+    const isValidTweet = !!tweetCandidate && (isVisibilityWrapped
+      ? !!tweetCandidate.rest_id && !!tweetCandidate.legacy
+      : tweetCandidate.__typename === 'Tweet');
+
+    if (!isValidTweet) {
+      const reason = (isVisibilityWrapped
+        ? (tweetCandidate?.__typename as string | undefined) ?? (tweetResult.__typename as string | undefined)
+        : (tweetResult.__typename as string | undefined)) ?? 'unknown';
+      const id = (tweetCandidate?.rest_id as string | undefined)
+        ?? (tweetResult.rest_id as string | undefined)
+        ?? (tweetResult.id as string | undefined)
+        ?? extractTweetIdFromEntryId(entryId);
+      // No way to identify which tweet this was — nothing we can archive or prune correctly.
+      if (!id) return null;
+      return { id, unavailable: true, reason };
+    }
+
+    const tweet = tweetCandidate as Record<string, unknown>;
 
     const tweetId = tweet.rest_id as string | undefined;
     if (!tweetId) return null;
@@ -178,9 +210,9 @@
     };
   }
 
-  function processResponse(data: Record<string, unknown>): ParsedBookmark[] {
+  function processResponse(data: Record<string, unknown>): Array<ParsedBookmark | UnavailableTweetMarker> {
     const instructions = extractInstructions(data);
-    const bookmarks: ParsedBookmark[] = [];
+    const bookmarks: Array<ParsedBookmark | UnavailableTweetMarker> = [];
 
     for (const instruction of instructions) {
       const instr = instruction as Record<string, unknown>;
@@ -197,7 +229,7 @@
           }
         }
 
-        const bookmark = parseTweet(tweetResult as Record<string, unknown> | null);
+        const bookmark = parseTweet(tweetResult as Record<string, unknown> | null, entry?.entryId as string | undefined);
         if (bookmark) bookmarks.push(bookmark);
       }
     }
@@ -215,7 +247,7 @@
   }
 
   // Buffer batches captured before content.ts is ready to listen
-  const earlyBuffer: ParsedBookmark[][] = [];
+  const earlyBuffer: Array<Array<ParsedBookmark | UnavailableTweetMarker>> = [];
   let contentReady = false;
 
   window.addEventListener('message', (event: MessageEvent) => {

@@ -136,7 +136,7 @@ export default function App() {
     if (isSyncing) return;
     trackEvent('sync_started');
     await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
-    const tab = await chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }).catch(() => null);
+    const tab = await chrome.tabs.create({ url: 'https://x.com/i/history', active: true }).catch(() => null);
     if (!tab?.id) {
       await chrome.storage.local.remove(['pendingAutoScroll', 'syncOverlayActive']);
       addToast('Could not open x.com', 'error'); return;

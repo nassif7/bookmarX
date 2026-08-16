@@ -30,6 +30,7 @@ export interface Bookmark {
   categoryId?: string | null;
   tagIds?: string[];
   syncedByHandles?: string[];
+  status?: 'unavailable';
   quotedTweet?: QuotedTweet;
 }
 

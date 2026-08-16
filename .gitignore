@@ -2,3 +2,6 @@ node_modules/
 dist/
 .claude/
 *.zip
+**/.DS_Store
+EXTENSION_OVERVIEW.md
+SYNC_PRUNE_TRACE.md

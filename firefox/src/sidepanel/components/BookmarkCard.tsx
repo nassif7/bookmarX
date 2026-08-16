@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ExternalLink, Image, PlayCircle, AlignLeft } from 'lucide-react';
+import { ExternalLink, Image, PlayCircle, AlignLeft, Archive } from 'lucide-react';
 import { getInitials, stringToColor, linkifyText } from '@/lib/utils';
 import type { MediaItem, QuotedTweet } from '../../types';
 
@@ -17,6 +17,7 @@ export interface BookmarkCardProps {
   compact?: boolean;
   onClick?: () => void;
   quotedTweet?: QuotedTweet;
+  status?: 'unavailable';
 }
 
 function Avatar({ src, name, handle }: { src?: string; name: string; handle: string }) {
@@ -59,7 +60,16 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, media, mediaType, externalUrl, onClick, quotedTweet }: BookmarkCardProps) {
+function UnavailableBadge() {
+  return (
+    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-border-x text-text-muted text-[12px]" title="This post was removed from X, but your saved copy is preserved">
+      <Archive className="w-3 h-3" />
+      No longer available on X
+    </span>
+  );
+}
+
+export default function BookmarkCard({ avatar, displayName, handle, text, tags, date, media, mediaType, externalUrl, onClick, quotedTweet, status }: BookmarkCardProps) {
   return (
     <div
       className="border border-border-x rounded-xl bg-bg-card hover:bg-bg-hover cursor-pointer transition-colors group overflow-hidden mb-3 break-inside-avoid"
@@ -136,6 +146,7 @@ export default function BookmarkCard({ avatar, displayName, handle, text, tags, 
       {/* Footer: badges + date */}
       <div className="flex items-center flex-wrap gap-1.5 px-4 pb-3 pt-1">
         <TypeBadge type={mediaType} />
+        {status === 'unavailable' && <UnavailableBadge />}
         {tags.slice(0, 3).map(tag => (
           <span key={tag} className="px-2 py-0.5 rounded-full border border-border-x text-text-muted text-[12px]">
             {tag}

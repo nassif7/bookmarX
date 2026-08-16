@@ -162,7 +162,7 @@ export default function App() {
     }, 1000);
 
     // Firefox tabs.create is callback-based in chrome.* — call with callback to get the tab ID.
-    chrome.tabs.create({ url: 'https://x.com/i/bookmarks', active: true }, (tab) => {
+    chrome.tabs.create({ url: 'https://x.com/i/history', active: true }, (tab) => {
       if (chrome.runtime.lastError || !tab?.id) return; // creation failed — poll still running, user can cancel
       syncTabIdRef.current = tab.id;
       storageSet({ syncTabId: tab.id }).catch(() => {});

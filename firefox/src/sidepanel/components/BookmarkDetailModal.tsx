@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ExternalLink, Copy, Check, X, ChevronDown, ChevronUp, Plus } from 'lucide-react';
+import { ExternalLink, Copy, Check, X, ChevronDown, ChevronUp, Plus, Archive } from 'lucide-react';
 import type { Bookmark, Category, Tag } from '../../types';
 import { getInitials, stringToColor, linkifyText } from '../lib/utils';
 import CategoryModal from './CategoryModal';
@@ -140,6 +140,17 @@ export default function BookmarkDetailModal({ bookmark: b, categories, tags, onC
                 <div className="text-text-muted text-[14px]">@{b.authorHandle}</div>
               </div>
             </div>
+
+            {/* Unavailable notice */}
+            {b.status === 'unavailable' && (
+              <span
+                className="self-start flex items-center gap-1 px-2 py-0.5 rounded-full border border-border-x text-text-muted text-[12px]"
+                title="This post was removed from X, but your saved copy is preserved"
+              >
+                <Archive className="w-3 h-3" />
+                No longer available on X
+              </span>
+            )}
 
             {/* Tweet text */}
             <p className="text-text-primary text-[15px] leading-[20px] whitespace-pre-wrap break-words">{linkifyText(b.text)}</p>

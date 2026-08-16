@@ -3,6 +3,10 @@
     return /x\.com\/(i\/flow\/)?login/.test(url) || window.location.hostname === 'accounts.twitter.com';
   }
 
+  function isBookmarksPath(pathname: string): boolean {
+    return pathname.startsWith('/i/bookmarks') || pathname.startsWith('/i/history');
+  }
+
   const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
   const hasPendingSync = !!(isOnboardingSync || syncOverlayActive);
 
@@ -109,7 +113,7 @@
     return;
   }
 
-  if (!window.location.pathname.startsWith('/i/bookmarks')) return;
+  if (!isBookmarksPath(window.location.pathname)) return;
   if (!hasPendingSync) return;
 
   const isOnboarding = !!isOnboardingSync;
