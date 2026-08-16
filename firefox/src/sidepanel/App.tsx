@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Fuse from 'fuse.js';
 import type { AppSettings, Bookmark, Category, Tag, ToastItem } from '../types';
 import { sendMessage, storageGet, storageSet, storageRemove } from './lib/chrome';
 import { trackEvent } from './lib/analytics';
@@ -12,6 +13,22 @@ import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
 
 const DEFAULT_ACCENT = '#1d9bf0';
+
+// Tweet text and author identity are the most meaningful match signals; hashtags/mentions
+// are supporting metadata, so they're weighted lower.
+const SEARCH_OPTIONS: ConstructorParameters<typeof Fuse<Bookmark>>[1] = {
+  keys: [
+    { name: 'text', weight: 0.4 },
+    { name: 'authorName', weight: 0.25 },
+    { name: 'authorHandle', weight: 0.25 },
+    { name: 'hashtags', weight: 0.07 },
+    { name: 'mentions', weight: 0.03 },
+  ],
+  threshold: 0.3,
+  distance: 100,
+  ignoreLocation: true,
+  minMatchCharLength: 2,
+};
 
 export default function App() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -194,20 +211,21 @@ export default function App() {
     });
   };
 
+  // Rebuilt only when the bookmark set itself changes (e.g. after a sync), not on every
+  // keystroke or filter change — keeps typing responsive on large bookmark counts.
+  const searchIndex = useMemo(() => new Fuse(bookmarks, SEARCH_OPTIONS), [bookmarks]);
+
+  const searchMatchIds = useMemo(() => {
+    if (!searchQuery) return null;
+    return new Set(searchIndex.search(searchQuery).map(r => r.item.id));
+  }, [searchIndex, searchQuery]);
+
   const applyBaseFilters = (list: Bookmark[]): Bookmark[] => {
     if (activeCategory === 'uncategorized') list = list.filter(b => !b.categoryId);
     else if (activeCategory) list = list.filter(b => b.categoryId === activeCategory);
     if (accountFilter) list = list.filter(b => b.syncedByHandles?.includes(accountFilter));
     if (typeFilter) list = list.filter(b => b.mediaType === typeFilter);
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(b =>
-        b.text?.toLowerCase().includes(q) ||
-        b.authorName?.toLowerCase().includes(q) ||
-        b.authorHandle?.toLowerCase().includes(q) ||
-        b.hashtags?.some(h => h.toLowerCase().includes(q))
-      );
-    }
+    if (searchMatchIds) list = list.filter(b => searchMatchIds.has(b.id));
     return list;
   };
 
