@@ -125,6 +125,9 @@ chrome.runtime.onInstalled.addListener((details) => {
         storageSet({ onboardingSyncTabId: tab.id });
       });
     });
+  } else if (details.reason === 'update') {
+    // The card's text is in content/hint.ts and sidepanel/components/UpdateNoticeModal.tsx.
+    storageSet({ pendingUpdateNotice: { version: browser.runtime.getManifest().version, shown: false } });
   }
 });
 

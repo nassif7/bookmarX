@@ -3,7 +3,6 @@ import Fuse from 'fuse.js';
 import type { AppSettings, Bookmark, Category, SavedSearch, SavedSearchFilters, Tag, ToastItem } from '../types';
 import { sendMessage } from './lib/chrome';
 import { darkenHex, hexToRgba } from './lib/utils';
-import { trackEvent } from './lib/analytics';
 import SyncOverlay from './components/SyncOverlay';
 import SettingsPanel from './components/SettingsPanel';
 import CollectionsPanel from './components/CollectionsPanel';
@@ -11,6 +10,7 @@ import CategoryModal from './components/CategoryModal';
 import BookmarkDetailModal from './components/BookmarkDetailModal';
 import SavedSearchModal from './components/SavedSearchModal';
 import SavedSearchesPanel from './components/SavedSearchesPanel';
+import UpdateNoticeModal from './components/UpdateNoticeModal';
 import ToastContainer from './components/ToastContainer';
 import ResponsiveShell from './components/ResponsiveShell';
 
@@ -54,6 +54,7 @@ export default function App() {
   const [showSavedSearches, setShowSavedSearches] = useState(false);
   const [showSaveSearchModal, setShowSaveSearchModal] = useState(false);
   const [renamingSavedSearch, setRenamingSavedSearch] = useState<SavedSearch | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<{ version: string } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const syncTabIdRef = useRef<number | null>(null);
   const syncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -93,7 +94,9 @@ export default function App() {
 
   // Init on mount
   useEffect(() => {
-    trackEvent('extension_opened');
+    // Analytics were removed: delete the random ID that older versions kept.
+    localStorage.removeItem('bm_client_id');
+    chrome.storage.local.remove('bm_client_id');
     (async () => {
       try {
         const { appSettings } = await chrome.storage.local.get('appSettings');
@@ -102,6 +105,10 @@ export default function App() {
         applyTheme(s.theme);
         applyAccent(s.accent);
         await loadData();
+
+        const { pendingUpdateNotice } = await chrome.storage.local.get('pendingUpdateNotice');
+        const notice = pendingUpdateNotice as { version: string; shown: boolean } | undefined;
+        if (notice && !notice.shown) setUpdateNotice(notice);
       } catch {
         // background not ready yet — panel still shows (empty state)
       }
@@ -159,7 +166,6 @@ export default function App() {
 
   const startSync = async () => {
     if (isSyncing) return;
-    trackEvent('sync_started');
     await chrome.storage.local.set({ pendingAutoScroll: true, syncOverlayActive: true });
     const tab = await chrome.tabs.create({ url: 'https://x.com/i/history', active: true }).catch(() => null);
     if (!tab?.id) {
@@ -179,7 +185,6 @@ export default function App() {
 
   const stopSync = async () => {
     if (syncPollRef.current) clearInterval(syncPollRef.current);
-    trackEvent('sync_completed', { bookmark_count: syncCount });
     setIsSyncing(false);
     loadData();
 
@@ -242,7 +247,6 @@ export default function App() {
     setTypeFilter(s.filters.mediaType);
     setAccountFilter(s.filters.accountHandle);
     setShowSavedSearches(false);
-    trackEvent('saved_search_applied');
   };
 
   const openCategoryModal = (cat: Category | null = null) => {
@@ -265,7 +269,6 @@ export default function App() {
   const removeAccount = async (handle: string) => {
     await sendMessage({ action: 'REMOVE_ACCOUNT', data: { handle } });
     if (accountFilter === handle) setAccountFilter('');
-    trackEvent('account_removed');
     addToast(`@${handle} removed`, 'success');
     await loadData();
   };
@@ -287,7 +290,6 @@ export default function App() {
 
   const saveCurrentSearch = async (name: string) => {
     await sendMessage({ action: 'ADD_SAVED_SEARCH', data: { name, filters: currentSearchFilters() } });
-    trackEvent('saved_search_created');
     setShowSaveSearchModal(false);
     addToast('Search saved', 'success');
     await loadData();
@@ -307,8 +309,12 @@ export default function App() {
     await loadData();
   };
 
+  const dismissUpdateNotice = async () => {
+    setUpdateNotice(null);
+    await chrome.storage.local.remove('pendingUpdateNotice');
+  };
+
   const exportBookmarks = async (format: 'json' | 'csv') => {
-    trackEvent('export_used', { format });
     const r = await sendMessage<{ success: boolean; data: string; filename: string }>({
       action: 'EXPORT_BOOKMARKS', data: { format },
     });
@@ -374,11 +380,11 @@ export default function App() {
           onImport={handleImport}
           onBookmarkClick={(id) => {
             const b = bookmarks.find(x => x.id === id);
-            if (b) { trackEvent('bookmark_opened', { media_type: b.mediaType }); setDetailBookmark(b); }
+            if (b) { setDetailBookmark(b); }
           }}
           onManageCollections={() => setShowCollections(true)}
           onNewCollection={() => openCategoryModal(null)}
-          onSettings={() => { setShowSettings(true); trackEvent('settings_opened'); }}
+          onSettings={() => { setShowSettings(true); }}
           onEditCategory={openCategoryModal}
           onDeleteCategory={(cat) => deleteCategory(cat.id)}
           savedSearches={savedSearches}
@@ -450,6 +456,12 @@ export default function App() {
           initialName={renamingSavedSearch.name}
           onClose={() => setRenamingSavedSearch(null)}
           onSave={renameSavedSearch}
+        />
+      )}
+      {updateNotice && (
+        <UpdateNoticeModal
+          version={updateNotice.version}
+          onClose={dismissUpdateNotice}
         />
       )}
       {detailBookmark && (
