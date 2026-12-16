@@ -7,8 +7,99 @@
     return pathname.startsWith('/i/bookmarks') || pathname.startsWith('/i/history');
   }
 
-  const { isOnboardingSync, syncOverlayActive } = await chrome.storage.local.get(['isOnboardingSync', 'syncOverlayActive']);
+  const { isOnboardingSync, syncOverlayActive, pendingUpdateNotice } = await chrome.storage.local.get([
+    'isOnboardingSync', 'syncOverlayActive', 'pendingUpdateNotice',
+  ]);
   const hasPendingSync = !!(isOnboardingSync || syncOverlayActive);
+
+  // ── "What's new" card ─────────────────────────────────
+  function showUpdateNotice(version: string) {
+    const style = document.createElement('style');
+    style.textContent = `@keyframes bx-fadein { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }`;
+    document.head?.appendChild(style);
+
+    const card = document.createElement('div');
+    Object.assign(card.style, {
+      position: 'fixed', top: '50%', left: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: '360px',
+      background: '#000000',
+      border: '1px solid #2f3336',
+      borderRadius: '24px',
+      padding: '28px 24px',
+      zIndex: '2147483647',
+      fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      boxShadow: '0 24px 64px rgba(0,0,0,0.8)',
+      display: 'flex', flexDirection: 'column', gap: '16px',
+      animation: 'bx-fadein 0.3s ease',
+      cursor: 'default',
+    });
+
+    const logo = document.createElement('div');
+    Object.assign(logo.style, { display: 'flex', alignItems: 'center', gap: '8px' });
+    logo.innerHTML = `
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d9bf0">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+      </svg>
+      <span style="font-weight:700;font-size:16px;color:#e7e9ea;letter-spacing:-0.3px">BookMarquee</span>
+    `;
+
+    const title = document.createElement('p');
+    title.textContent = `What's new in ${version}`;
+    Object.assign(title.style, { margin: '0', fontSize: '16px', fontWeight: '700', color: '#e7e9ea' });
+
+    const section = (label: string, items: string[]) => {
+      const wrap = document.createElement('div');
+      Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: '8px' });
+      const lbl = document.createElement('p');
+      lbl.textContent = label;
+      Object.assign(lbl.style, {
+        margin: '0', fontSize: '11px', fontWeight: '700', color: '#71767b',
+        textTransform: 'uppercase', letterSpacing: '0.05em',
+      });
+      wrap.appendChild(lbl);
+      for (const item of items) {
+        const p = document.createElement('p');
+        p.textContent = item;
+        Object.assign(p.style, { margin: '0', fontSize: '13px', color: '#e7e9ea', lineHeight: '1.5' });
+        wrap.appendChild(p);
+      }
+      return wrap;
+    };
+
+    const fixedSection = section('Fixed', [
+      "Sync was broken after X renamed Bookmarks to History. It's working again.",
+    ]);
+    const privacySection = section('Privacy', [
+      'No more usage statistics. BookMarquee now sends nothing anywhere.',
+    ]);
+    const newSection = section('New', [
+      'Search now handles typos and partial matches.',
+      'Saved searches: save a search or filter combo and reapply it in one click.',
+    ]);
+
+    const divider = document.createElement('div');
+    Object.assign(divider.style, { width: '100%', borderTop: '1px solid #2f3336' });
+
+    const gotItBtn = document.createElement('button');
+    gotItBtn.textContent = 'Got it';
+    Object.assign(gotItBtn.style, {
+      width: '100%',
+      background: '#e7e9ea', border: 'none',
+      borderRadius: '50px', padding: '10px 24px',
+      fontSize: '14px', fontWeight: '700', color: '#0f1419',
+      cursor: 'pointer', transition: 'opacity 0.15s',
+    });
+    gotItBtn.addEventListener('mouseover', () => { gotItBtn.style.opacity = '0.85'; });
+    gotItBtn.addEventListener('mouseout',  () => { gotItBtn.style.opacity = '1'; });
+    gotItBtn.addEventListener('click', () => {
+      card.remove();
+      chrome.storage.local.remove('pendingUpdateNotice').catch(() => {});
+    });
+
+    card.append(logo, title, fixedSection, privacySection, newSection, divider, gotItBtn);
+    document.body?.appendChild(card);
+  }
 
   // ── Not-logged-in card ────────────────────────────────
   function showNotLoggedIn(wasOnboarding: boolean) {
@@ -111,6 +202,15 @@
   if (isLoginUrl(window.location.href)) {
     if (hasPendingSync) showNotLoggedIn(!!isOnboardingSync);
     return;
+  }
+
+  // ── "What's new" notice — shown on any X page, independent of sync state ──
+  const updateNotice = pendingUpdateNotice as { version: string; shown: boolean } | undefined;
+  if (updateNotice && !updateNotice.shown) {
+    if (document.readyState === 'loading') {
+      await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+    }
+    showUpdateNotice(updateNotice.version);
   }
 
   if (!isBookmarksPath(window.location.pathname)) return;
